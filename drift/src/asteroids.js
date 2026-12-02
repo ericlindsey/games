@@ -149,6 +149,7 @@ export class AsteroidField {
     this._q = new THREE.Quaternion();
     this._p = new THREE.Vector3();
     this._s = new THREE.Vector3();
+    this.keepOut = [];     // [{ c: Vector3, r }]: no rock within r (+ its own radius) of c
   }
 
   update(t, cam) {
@@ -161,8 +162,13 @@ export class AsteroidField {
       x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L);
       const d = Math.hypot(x, y, z);
       let f = d <= fade0 ? 1 : d >= R ? 0 : 1 - (d - fade0) / (R - fade0);
-      f = f * f * (3 - 2 * f);
       this.pos[i * 3] = cam.x + x; this.pos[i * 3 + 1] = cam.y + y; this.pos[i * 3 + 2] = cam.z + z;
+      // shrink away from the sector's structures (gate, rings, targets)
+      for (const k of this.keepOut) {
+        const gap = Math.hypot(this.pos[i * 3] - k.c.x, this.pos[i * 3 + 1] - k.c.y, this.pos[i * 3 + 2] - k.c.z) - k.r - this.radius[i];
+        if (gap < 80) f *= Math.max(0, gap / 80);
+      }
+      f = f * f * (3 - 2 * f);
       this.rad[i] = this.radius[i] * f;
       _p.set(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]);
       _q.setFromAxisAngle(this.spinAxis[i], this.spinRate[i] * t).multiply(this.rot[i]);

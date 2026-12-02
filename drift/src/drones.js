@@ -11,6 +11,8 @@ import { glowTexture } from './textures.js';
 import { stepVelocity, dragAccel, interceptTime, forwardOf, upOf } from './flight.js';
 
 export const DRONE_RADIUS = 4.2;
+export const AGGRO = 650;       // m: a guard wakes when you come this close
+const LEASH = 2200;             // m: a guard gives up and goes home beyond this
 export const ARCADE = { drag: 1, sideDrag: 1, dragModel: 'linear', speedCap: 0 };
 
 let parts = null;
@@ -70,7 +72,8 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _o = new THREE.Vector3();
 
 export class Drone {
-  constructor(scene, pos, vel) {
+  /** opts.home (a point to patrol round, making this a dormant guard), opts.group (its target's index). */
+  constructor(scene, pos, vel, opts = {}) {
     const m = buildMesh();
     this.mesh = m.group;
     this.hull = m.hull;
@@ -91,8 +94,10 @@ export class Drone {
     this.breakDir = new THREE.Vector3();
     this.aimPhase = Math.random() * 10;
     this.thrustLevel = 0;
-    // face the player from the start
-    this.quat.copy(new THREE.Quaternion());
+    this.home = opts.home ? opts.home.clone() : null;
+    this.group = opts.group ?? -1;
+    this.patrolR = opts.patrolR ?? 80;
+    this.active = !this.home;
   }
 
   remove(scene) {
@@ -112,6 +117,10 @@ export class Drone {
     const dist = rel.length();
     const dir = rel.multiplyScalar(1 / Math.max(dist, 1e-3));
 
+    // ---- wake (or give up) ----
+    if (!this.active && P.alive && (dist < AGGRO || g.alerted(this.group))) this.active = true;
+    else if (this.active && this.home && (dist > LEASH || !P.alive)) this.active = false;
+
     // ---- what velocity do we want, relative to the player ----
     this.modeT -= dt;
     if (this.mode === 'attack' && dist < 60) {
@@ -123,7 +132,13 @@ export class Drone {
       this.range = 140 + Math.random() * 120;
     }
     const want = _w;
-    if (!P.alive) {
+    if (!this.active && this.home) {
+      // patrol: circle the home point (a world velocity, not relative to the player)
+      _a.copy(this.pos).sub(this.home);
+      const hl = Math.max(_a.length(), 1e-3);
+      _o.copy(this.orbit).cross(_a).normalize();
+      want.copy(_o).multiplyScalar(28).addScaledVector(_a, -Math.max(-40, Math.min(60, (hl - this.patrolR) * 0.5)) / hl);
+    } else if (!P.alive) {
       want.copy(dir).multiplyScalar(-30);
     } else if (this.mode === 'break') {
       want.copy(this.breakDir).multiplyScalar(110);
@@ -147,7 +162,12 @@ export class Drone {
       const push = (45 - gap) * 3.5 / Math.max(d, 1e-3);
       want.x += x * push; want.y += y * push; want.z += z * push;
     });
-    want.add(P.alive ? P.vel : _a.set(0, 0, 0));
+    // and from stations, gates and rings
+    g.level?.near(this.pos, 40, (nx, ny, nz, gap) => {
+      const push = (40 - gap) * 3.5;
+      want.x += nx * push; want.y += ny * push; want.z += nz * push;
+    });
+    if (this.active && P.alive) want.add(P.vel);
 
     // ---- thrust toward it, with feed-forward against drag ----
     forwardOf(this, _f);
@@ -164,7 +184,7 @@ export class Drone {
     let aimErr = 1;
     let shot = null;
     const aim = _o;
-    if (P.alive && dist < 700) {
+    if (this.active && P.alive && dist < 700) {
       const bs = p.boltSpeed * 0.55;
       const rx = P.pos.x - this.pos.x, ry = P.pos.y - this.pos.y, rz = P.pos.z - this.pos.z;
       const vx = P.vel.x - (p.inherit ? this.vel.x : 0), vy = P.vel.y - (p.inherit ? this.vel.y : 0), vz = P.vel.z - (p.inherit ? this.vel.z : 0);
@@ -176,7 +196,7 @@ export class Drone {
       aim.addScaledVector(_u, Math.sin(this.aimPhase * 1.3) * 0.022).addScaledVector(_u.crossVectors(aim, _u), Math.sin(this.aimPhase * 0.9 + 2) * 0.022).normalize();
       aimErr = Math.acos(Math.max(-1, Math.min(1, aim.dot(_f))));
     } else if (this.vel.lengthSq() > 1) {
-      aim.copy(this.vel).sub(P.vel).normalize();
+      aim.copy(this.vel); if (this.active) aim.sub(P.vel); aim.normalize();
       if (aim.lengthSq() < 0.5) aim.copy(dir);
     } else aim.copy(dir);
     upOf(this, _u);
@@ -187,7 +207,7 @@ export class Drone {
 
     // ---- shoot ----
     this.fireCd -= dt;
-    if (p.enemyShoot && P.alive && dist < 550 && aimErr < 0.06 && this.fireCd <= 0) {
+    if (p.enemyShoot && this.active && P.alive && dist < 550 && aimErr < 0.06 && this.fireCd <= 0) {
       this.fireCd = 0.9 + Math.random() * 1.1;
       forwardOf(this, _f);
       const bs = p.boltSpeed * 0.55;

@@ -180,7 +180,16 @@ window.drift = {
       fx.update(1 / 60);
     }
   },
-  /** Freeze the drones and waves (for screenshots). */
+  /** Put the player at a point (at rest), looking at another (for screenshots). */
+  view(from, at) {
+    const P = game.player;
+    P.pos.set(...from); P.vel.set(0, 0, 0); P.angVel.set(0, 0, 0);
+    const m = new THREE.Matrix4().lookAt(P.pos, new THREE.Vector3(...at), new THREE.Vector3(0, 1, 0));
+    P.quat.setFromRotationMatrix(m);
+  },
+  /** Jump straight to sector n. */
+  sector(n) { game.startSector(n); },
+  /** Freeze the drones and the sector's objectives (for screenshots). */
   freeze(on = true) { game.frozen = on; },
   /** Put n drones in front of the player, frozen, for a picture. */
   demo(n = 3) {

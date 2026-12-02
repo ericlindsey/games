@@ -7,6 +7,14 @@ sideways separately, linear or quadratic), thrust, speed cap, turn rate and
 turn inertia are sliders, with presets from Newtonian to Winged. Drones fly
 with the same model, so the fight changes with it.
 
+Play is in **sectors**. You start just inside a gate. Each sector has
+stationary targets (buoys, relays, depots) guarded by dormant drones that wake
+when you come within 650 m or disturb their target, a few hunter drones from
+sector 2 on, and green healing rings that recharge your shields when you fly
+through them (then recharge themselves over 20 s). Destroy every target and
+drone, then fly back out through the gate to jump to the next sector. Die and
+the sector restarts from the gate, as it was, with the score it began with.
+
 **Read `PLAN.md` first** for what exists, what is rough, and the open questions.
 
 ## The flight model (`src/flight.js`, pure, unit-tested)
@@ -21,6 +29,7 @@ with the same model, so the fight changes with it.
   constant `turnLag` (rotational drag). There is no rotational momentum beyond that.
 - Bolts can inherit the shooter's velocity (`inherit`, on by default, as
   physics says); the lead marker and aim assist account for it.
+- Shields don't regenerate by default (`shieldRegen` 0): the rings are how you heal.
 - Drones thrust toward a wanted velocity with feed-forward against drag
   (`dragAccel`), so they fly any model; with `enemyDrag` off they use a fixed
   arcade model (drag 1/s).
@@ -47,6 +56,14 @@ with the same model, so the fight changes with it.
   their motion relative to the viewer, never thinner than ~3 px.
 - **Particles**: one pooled Points object; each particle carries its source's
   velocity plus a spread that decays, so debris keeps the wreck's momentum.
+- **Sector structures** (`src/level.js`): gate, healing rings and targets built
+  from primitives, fixed in the world: the spatial reference the wrapping rocks
+  and dust can't give. Layout is seeded by the sector number (`layoutFor`), so a
+  restart rebuilds the same sector. The gate is at the origin with its axis +z,
+  the sector lies toward −z, the player starts at `START`. Collision and bolt
+  hits use world-space spheres and tori (a torus can be flown through); passing
+  a ring or the gate is a segment crossing its disc. Rocks shrink to nothing
+  near structures (`field.keepOut`), so none sits inside a station.
 - ACES tone mapping; no post-processing (glows are additive sprites), to stay
   cheap on phones.
 
@@ -60,8 +77,9 @@ src/
   main.js           boot, renderer, frame loop, settings wiring, window.drift handle
   params.js         every setting, presets, URL-hash save/load (pure)
   flight.js         the flight model and the panel's derived numbers (pure)
-  game.js           player, drones, waves, bolts, hits, rocks, stats, lead/aim assist
-  drones.js         drone mesh and AI
+  game.js           player, sectors (start, clear, jump, restart), drones, bolts, hits, rocks, stats, lead/aim assist
+  level.js          a sector: layout, gate, targets, healing rings, their meshes, colliders and crossing tests
+  drones.js         drone mesh and AI (hunters, and guards that patrol a target until woken)
   weapons.js        bolt pools and their shader
   asteroids.js      the wrapping rock field and its collision queries
   dust.js           speed streaks
@@ -75,6 +93,7 @@ src/
   textures.js       generated glow texture
 tests/unit.test.mjs node --test tests/unit.test.mjs
 tools/shoot.mjs     screenshots of named views + console/shader error check
+tools/bot.mjs       a bot pilot plays in simulated time; prints progress (sectors, kills, deaths)
 ```
 
 When adding a module, add it to the import map in `index.html` and bump `v`
@@ -102,15 +121,18 @@ on every module there (and the stylesheet) when releasing.
 2. `node tools/shoot.mjs --out <dir>` and look at every picture. It fails on any
    console error or shader compile error. Views: start, default (three drones,
    frozen), newtonian (sliding sideways fast: dust streaks, velocity arrow),
-   firing, drone-close, explosion, panel, and phone portrait/landscape/start/panel
-   (iPhone 13). Software WebGL runs at a few frames a second, so time-based
+   firing, drone-close, explosion, panel, relay, depot, ring, gate-open, and
+   phone portrait/landscape/start/panel (iPhone 13). Software WebGL runs at a few frames a second, so time-based
    things are driven with `drift.hold()` and `drift.step()`.
-3. For gameplay changes, run a bot (see `drift.step` below) for a simulated
-   minute or two under a couple of presets and check waves advance, the player
-   can die and respawn, and nothing throws.
+3. For gameplay changes, `node tools/bot.mjs --seconds 120 --die-at 30` (and
+   again with another preset via `--hash`): check sectors clear and jump, a death
+   restarts the sector, and nothing throws. The bot is dumb: with no drag it
+   rarely hits anything, which is a finding, not a bug.
 
 Console handle (`window.drift`): `start()`, `set(key, value)`, `params`, `game`
-(player, drones, stats, `spawnDrone`, `clearDrones`, `killDrone`), `input`
+(player, drones, level, stats, `startSector`, `spawnDrone`, `clearDrones`,
+`killDrone`, `destroyTarget`), `sector(n)`, `view(from, at)` (place the player
+at rest looking at a point; arrays), `input`
 (`setThrottle`), `setPanel(open)`, `freeze(on)` (drones and waves stop),
 `demo(n)` (n frozen drones in front), `hold(on)` (stop the clock, keep drawing),
 `step(n, intent)` (n steps of 1/60 s with e.g. `{ fire: true, yaw: 0.3, tz: 1 }`),
