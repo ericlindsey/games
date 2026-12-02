@@ -1,5 +1,6 @@
 // Input: a thumb joystick (left half of the screen) and drag-to-look (right half)
-// on touch; WASD/arrows and mouse drag on a desktop.
+// on touch, with Jump and Ride buttons; WASD/arrows, mouse drag, Space (jump)
+// and E (ride a lift) on a desktop.
 
 export class Controls {
   constructor(canvas, joyBase, joyKnob) {
@@ -13,6 +14,8 @@ export class Controls {
     this.stick = { x: 0, y: 0 };   // -1..1, y forward
     this.keys = new Set();
     this.wheel = 0;
+    this.jump = false;
+    this.use = false;
 
     canvas.addEventListener('pointerdown', (e) => this.down(e));
     window.addEventListener('pointermove', (e) => this.move(e));
@@ -23,6 +26,9 @@ export class Controls {
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
       if (e.target instanceof HTMLInputElement) e.target.blur();   // WASD walks, not nudges a slider
+      if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter')) e.target.blur();
+      if (!e.repeat && e.code === 'Space') { this.jump = true; e.preventDefault(); }
+      if (!e.repeat && e.code === 'KeyE') this.use = true;
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -84,6 +90,13 @@ export class Controls {
   }
 
   takeWheel() { const w = this.wheel; this.wheel = 0; return w; }
+
+  pressJump() { this.jump = true; }
+  pressUse() { this.use = true; }
+  /** True once per press of Space / the Jump button. */
+  takeJump() { const j = this.jump; this.jump = false; return j; }
+  /** True once per press of E / the Ride button. */
+  takeUse() { const u = this.use; this.use = false; return u; }
 
   /** Movement intent: forward and right in -1..1, and whether running. */
   intent() {
