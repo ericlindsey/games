@@ -7,6 +7,7 @@
 // a FIRE button and a BRAKE button.
 // Mouse: click to capture the pointer; moving it deflects a virtual stick that
 // eases back to centre. Left button fires, right button brakes.
+// Touch COAST (or key C) sets the throttle to zero: thrusters off, you drift.
 // Keys: W/S thrust, A/D strafe, R/F up/down, Q/E roll, arrows pitch/yaw,
 // Space fire, X or Shift brake.
 
@@ -43,6 +44,7 @@ export class Input {
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       this.keys.add(e.code);
+      if (e.code === 'KeyC') this.setThrottle(0);
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -57,14 +59,25 @@ export class Input {
     };
     hold(els.fire, 'fireTouch');
     hold(els.brake, 'brakeTouch');
+    els.coast.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.setTouch(true);
+      this.setThrottle(0);
+      els.coast.classList.add('on');
+      setTimeout(() => els.coast.classList.remove('on'), 150);
+    });
 
-    const t = els.throttle;
+    // the lever: grab near the knob and drag (relative), or touch elsewhere in its zone to jump there
+    const t = els.throttleZone;
     t.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.setTouch(true);
       this.throttleId = e.pointerId;
       t.setPointerCapture?.(e.pointerId);
-      this.throttleFrom(e);
+      const k = this.els.throttleKnob.getBoundingClientRect();
+      const ky = (k.top + k.bottom) / 2;
+      this.throttleGrab = Math.abs(e.clientY - ky) < 48 ? { y0: e.clientY, v0: this.throttle } : null;
+      if (!this.throttleGrab) this.throttleFrom(e);
     });
     t.addEventListener('pointermove', (e) => { if (e.pointerId === this.throttleId) this.throttleFrom(e); });
     const tUp = (e) => {
@@ -86,6 +99,11 @@ export class Input {
 
   throttleFrom(e) {
     const r = this.els.throttle.getBoundingClientRect();
+    if (this.throttleGrab) {
+      const dv = ((this.throttleGrab.y0 - e.clientY) / r.height) * (1 - THROTTLE_MIN);
+      this.setThrottle(this.throttleGrab.v0 + dv);
+      return;
+    }
     const f = 1 - (e.clientY - r.top) / r.height;          // 0 at the bottom, 1 at the top
     this.setThrottle(THROTTLE_MIN + Math.max(0, Math.min(1, f)) * (1 - THROTTLE_MIN));
   }

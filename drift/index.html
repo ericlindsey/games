@@ -8,27 +8,27 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Drift</title>
-  <link rel="stylesheet" href="css/style.css?v=0.2.0">
+  <link rel="stylesheet" href="css/style.css?v=0.3.0">
   <script type="importmap">{
   "imports": {
     "three": "./vendor/three.module.min.js",
-    "./src/main.js": "./src/main.js?v=0.2.0",
-    "./src/params.js": "./src/params.js?v=0.2.0",
-    "./src/flight.js": "./src/flight.js?v=0.2.0",
-    "./src/noise.js": "./src/noise.js?v=0.2.0",
-    "./src/textures.js": "./src/textures.js?v=0.2.0",
-    "./src/sky.js": "./src/sky.js?v=0.2.0",
-    "./src/asteroids.js": "./src/asteroids.js?v=0.2.0",
-    "./src/dust.js": "./src/dust.js?v=0.2.0",
-    "./src/fx.js": "./src/fx.js?v=0.2.0",
-    "./src/weapons.js": "./src/weapons.js?v=0.2.0",
-    "./src/drones.js": "./src/drones.js?v=0.2.0",
-    "./src/game.js": "./src/game.js?v=0.2.0",
-    "./src/level.js": "./src/level.js?v=0.2.0",
-    "./src/input.js": "./src/input.js?v=0.2.0",
-    "./src/hud.js": "./src/hud.js?v=0.2.0",
-    "./src/audio.js": "./src/audio.js?v=0.2.0",
-    "./src/ui.js": "./src/ui.js?v=0.2.0"
+    "./src/main.js": "./src/main.js?v=0.3.0",
+    "./src/params.js": "./src/params.js?v=0.3.0",
+    "./src/flight.js": "./src/flight.js?v=0.3.0",
+    "./src/noise.js": "./src/noise.js?v=0.3.0",
+    "./src/textures.js": "./src/textures.js?v=0.3.0",
+    "./src/sky.js": "./src/sky.js?v=0.3.0",
+    "./src/asteroids.js": "./src/asteroids.js?v=0.3.0",
+    "./src/dust.js": "./src/dust.js?v=0.3.0",
+    "./src/fx.js": "./src/fx.js?v=0.3.0",
+    "./src/weapons.js": "./src/weapons.js?v=0.3.0",
+    "./src/drones.js": "./src/drones.js?v=0.3.0",
+    "./src/game.js": "./src/game.js?v=0.3.0",
+    "./src/level.js": "./src/level.js?v=0.3.0",
+    "./src/input.js": "./src/input.js?v=0.3.0",
+    "./src/hud.js": "./src/hud.js?v=0.3.0",
+    "./src/audio.js": "./src/audio.js?v=0.3.0",
+    "./src/ui.js": "./src/ui.js?v=0.3.0"
   }
   }</script>
 </head>
@@ -39,11 +39,14 @@
   <div id="loading">Building the sky…</div>
 
   <div id="controls">
-    <div id="throttle" title="Throttle: drag up for thrust; it stays where you leave it. Bottom: reverse.">
-      <div id="throttle-zero"></div>
-      <div id="throttle-fill"></div>
-      <div id="throttle-knob"><span id="throttle-label">0%</span></div>
+    <div id="throttle-zone">
+      <div id="throttle" title="Throttle: drag up for thrust; it stays where you leave it. Bottom: reverse.">
+        <div id="throttle-zero"></div>
+        <div id="throttle-fill"></div>
+        <div id="throttle-knob"><span id="throttle-label">0%</span></div>
+      </div>
     </div>
+    <button id="b-coast" class="tb" title="Thrusters off: throttle to zero, and drift">COAST</button>
     <button id="b-fire" class="tb">FIRE</button>
     <button id="b-brake" class="tb">BRAKE</button>
   </div>
@@ -73,11 +76,11 @@
       <div class="help touch-only">
         <b>Steer</b> with a thumb anywhere on the open screen ·
         <b>throttle</b> lever on the right stays where you leave it ·
-        <b>FIRE</b> and <b>BRAKE</b> buttons
+        <b>COAST</b> cuts it to zero · <b>FIRE</b> and <b>BRAKE</b> buttons
       </div>
       <div class="help desk-only">
         <b>Click</b> to grab the mouse, then move it to steer · <b>left button</b> or <b>Space</b> fires ·
-        <b>W/S</b> thrust · <b>A/D</b> slide · <b>R/F</b> up/down · <b>Q/E</b> roll ·
+        <b>W/S</b> thrust · <b>C</b> coast (throttle to 0) · <b>A/D</b> slide · <b>R/F</b> up/down · <b>Q/E</b> roll ·
         <b>X</b>, <b>Shift</b> or <b>right button</b> brakes · <b>Esc</b> settings
       </div>
       <div class="help">The <b>small winged circle</b> marks where you are actually going (with little drag, often not where you point); the <b>amber ◇</b> is where to aim to hit the bracketed drone.</div>
