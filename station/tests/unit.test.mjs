@@ -83,3 +83,115 @@ for (const [name, over] of [['default', {}], ['big', { diameter: 1800, width: 12
     assert.deepEqual(computeLayout({ ...defaults(), ...over }).trees[0], L.trees[0]);
   });
 }
+
+// ------------------------------------------------------------------ motion ----
+import { makePlayer, makeCars, stepPlayer, stepCars, callCars, predictPath, pushSpeed, flight } from '../src/motion.js';
+import { EYE } from '../src/physics.js';
+
+function hop(over, look = [0, 0, 1]) {
+  const p = { ...defaults(), ...over };
+  const L = computeLayout(p);
+  const w = spinFor(L.R, p.gravity).omega;
+  const cars = makeCars(L);
+  const P = makePlayer(L, 0.13, 30);
+  stepPlayer(L, cars, P, w, { walk: [0, 0, 0], jump: look }, 1 / 60);
+  for (let i = 0; i < 6000 && P.air; i++) stepPlayer(L, cars, P, w, { walk: [0, 0, 0] }, 1 / 60);
+  return { L, w, P, v0: pushSpeed(p.gravity * G0) };
+}
+
+test('a standing jump at 1 g rises about half a metre', () => {
+  const { P } = hop({});
+  near(P.lastJump.peak, 0.5, 0.02);
+  near(P.lastJump.t, 0.64, 0.02);
+  assert.equal(P.surf.type, 'floor');
+});
+
+test('jumps scale with gravity: at 0.1 g the same legs carry you over 8 m up', () => {
+  const { P } = hop({ gravity: 0.1 });
+  assert.ok(P.lastJump.peak > 8, `${P.lastJump.peak}`);
+  assert.ok(pushSpeed(0.1 * G0) > pushSpeed(G0), 'less weight to push against');
+});
+
+test('Coriolis: a straight-up jump lands spinward, as a straight line in the inertial frame says', () => {
+  for (const over of [{}, { diameter: 40, width: 10, deck: 8, gravity: 0.3 }]) {
+    const { P, w, L, v0 } = hop(over);
+    const r = L.R - EYE;                       // the eye's radius: the drift is measured there
+    // inertial: leave (r, 0) at (−v0, ωr), come back to radius r at t; the floor has turned ωt
+    const t = (2 * r * v0) / (v0 * v0 + w * w * r * r);
+    const exact = (Math.atan2(w * r * t, r - v0 * t) - w * t) * r;
+    assert.ok(P.lastJump.drift > 0, 'spinward');
+    near(P.lastJump.drift, exact, exact * 0.03 + 0.002, JSON.stringify(over));
+    if (!over.diameter) near(exact, (4 / 3) * v0 ** 3 / (w ** 3 * r * r), 0.002, 'small-jump formula');
+  }
+});
+
+test('free flight is a straight line in the inertial frame', () => {
+  const w = 0.2, P = { e: [50, 0, 0], v: [0, 0, 0] };   // released at rest in the rotating frame
+  let t = 0;
+  while (t < 3) { flight(P, w, 0.01); t += 0.01; }
+  // inertial: started at (50, 0) moving at ω·50 along +y; turn back by −ωt
+  const X = 50, Y = w * 50 * t, c = Math.cos(-w * t), s = Math.sin(-w * t);
+  near(P.e[0], c * X - s * Y, 1e-6); near(P.e[1], s * X + c * Y, 1e-6);
+});
+
+test('the hub is nearly weightless', () => {
+  for (const over of [{}, { diameter: 4000, width: 300, deck: 60 }, { diameter: 200, width: 30, deck: 6 }]) {
+    const L = computeLayout({ ...defaults(), ...over });
+    assert.ok(L.spokeN > 0);
+    assert.ok(L.hubR / L.R <= 0.031, `hub at ${(L.hubR / L.R).toFixed(3)} g per g`);
+  }
+});
+
+test('a lift ride to the hub: Coriolis pushes you spinward on the way up', () => {
+  const p = defaults(), L = computeLayout(p), w = spinFor(L.R, 1).omega, cars = makeCars(L);
+  const P = makePlayer(L, 0, 0);
+  P.surf = { type: 'car', k: 0 };
+  stepPlayer(L, cars, P, w, { walk: [0, 0, 0], ride: true }, 1 / 60);
+  let side = 0, t = 0;
+  for (; t < 300; t += 1 / 60) {
+    stepCars(L, cars, 1 / 60); stepPlayer(L, cars, P, w, { walk: [0, 0, 0] }, 1 / 60); callCars(L, cars, P);
+    side = Math.max(side, P.felt.side);
+    if (cars[0].v === 0 && cars[0].d > 1) break;
+  }
+  near(cars[0].d, L.liftTravel, 1e-6, 'at the top');
+  near(Math.hypot(P.e[0], P.e[1]), L.hubR + L.carH - EYE, 1e-6, 'standing in the car');
+  near(side, (2 * w * 20) / G0, 0.01, 'spinward 2ωv at top speed');
+  assert.ok(t < 70, `ride took ${t.toFixed(0)} s`);
+  // the other lifts come up to meet you
+  assert.ok(cars.every((c) => c.dest === L.liftTravel));
+});
+
+test('pushing off in the hub: the predicted path is the path flown', () => {
+  const p = defaults(), L = computeLayout(p), w = spinFor(L.R, 1).omega, cars = makeCars(L);
+  for (const c of cars) c.d = c.dest = L.liftTravel;
+  const P = makePlayer(L, 0, 0);
+  P.e = [L.hubR + L.carH - EYE, 0, 0]; P.surf = { type: 'car', k: 0 };
+  const look = [-1, 0.2, 0.1];
+  const pred = predictPath(L, cars, P, w, look, 60, 0.1);
+  assert.ok(pred.landed, 'lands somewhere');
+  stepPlayer(L, cars, P, w, { walk: [0, 0, 0], jump: look }, 0);
+  for (let i = 0; i < 6000 && P.air; i++) stepPlayer(L, cars, P, w, { walk: [0, 0, 0] }, 0.1);
+  const end = pred.pts.at(-1);
+  near(Math.hypot(P.e[0] - end[0], P.e[1] - end[1], P.e[2] - end[2]), 0, 1e-6);
+  assert.ok(['hub', 'cap', 'car'].includes(P.surf.type), P.surf.type);
+});
+
+test('towns: buildings fit between boulevard and walls, under the ceiling, and no trees grow in them', () => {
+  for (const over of [{}, { diameter: 4000, width: 300, deck: 60 }, { diameter: 200, width: 30, deck: 6 }]) {
+    const L = computeLayout({ ...defaults(), ...over });
+    assert.ok(L.buildings.length > 0 && L.buildings.length <= 16);
+    for (const b of L.buildings) {
+      assert.ok(b.h <= L.H - 1.5 + 1e-9, 'below the ceiling');
+      assert.ok(Math.abs(b.z) + b.hz <= L.HW - 1, 'inside the walls');
+      assert.ok(Math.abs(b.z) - b.hz >= L.streetHW - 1e-9, 'off the boulevard');
+      assert.ok(Math.abs(b.s) + b.hs <= L.zoneHalf + 1e-9, 'inside the town');
+      assert.ok(Math.abs(b.s) - b.hs >= L.shaftHalf + 4, 'clear of the lift');
+    }
+    for (const t of L.trees) if (!t.gone) assert.ok(!L.inZone(t.angle), 'tree in a town');
+  }
+});
+
+test('beams are widely spaced (no moiré from outside): ribs ≥ 6 m apart, 15 m on big decks', () => {
+  const L = computeLayout(defaults());
+  near((2 * Math.PI * L.rc) / L.ribN, 15, 0.5);
+});

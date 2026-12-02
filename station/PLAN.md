@@ -7,7 +7,29 @@ curvature, the spin, the windows and the light feel like at a given size and
 gravity, in orbit low over the Moon (default: the Moon 90° across, half lit,
 with the Earth half lit too).
 
-## v0.3.1 (this version)
+## v0.4 (this version)
+
+- **Real motion in the rotating frame.** Jumps are flown exactly (a straight
+  line in the inertial frame), so they drift with Coriolis: 4.5 cm spinward
+  for a half-metre jump at the defaults, metres on small rings or at low g.
+  Jump height follows the gravity you feel (0.5 m at 1 g, over 8 m at 0.1 g;
+  running antispinward makes you lighter). The readout shows what you feel
+  and the last jump's drift.
+- **Glass lifts up every spoke** to a small hub (0.03 g at its wall). The
+  ride shows felt gravity falling and the sideways Coriolis push (0.4 g
+  spinward at 20 m/s on the way up); Shift for express. At the hub you leave
+  by the car's open roof, float (the hub turns round you), push off with the
+  orange line showing your path, and ride another lift down.
+- **Towns round each lift**: offices and shops along a boulevard, a plaza at
+  the lift, closed ceiling with light panels; the parks with the skylight
+  lie between the towns. Lit rooms behind the windows (interior mapping),
+  shop signs, building shadows and contact shading.
+- **No moiré from outside**: ribs and window bays ~15 m apart, glazing bars
+  ~5 m, bars dropped when sub-pixel; far spokes drawn as coverage-weighted
+  lines instead of aliasing steel.
+- Jump and Ride buttons for touch.
+
+## v0.3.1
 
 - No false shadow blotches at the Moon's limb (shadow march filtered
   consistently with the pixel's footprint).
@@ -79,7 +101,12 @@ with the Earth half lit too).
 - No light bounces except a single rough term from sunlight through nearby glass.
 - The Moon is a broad light source but its light uses a single direction
   (the Moon's centre) for visibility, so moonlit patches have sharp edges.
-- Inside, the spokes meet the ceiling as plain solid ceiling (no lift shaft).
+- Buildings are solid boxes: you can't go inside, and their interiors are
+  painted on the windows. Every town is the same layout (with its own colours).
+- In a car the felt gravity can go negative near the hub as the car brakes;
+  you are assumed to hold the rail rather than float up.
+- Walking is kinematic (no friction limit), so you can walk at 200 m/s on a
+  floor of 0.03 g. On the hub wall walking is capped at 1.5 m/s instead.
 - At time rates above ~10× the spin strobes (it is drawn at the frame rate).
 - The Moon's limb is a smooth sphere: mountains don't break its outline.
 - Elevation is 5.3 km per texel: small craters' shadows come from procedural
@@ -91,7 +118,8 @@ with the Earth half lit too).
 
 - A torus (round cross-section) as an alternative to the flat-floored band?
 - Mirrors and external sunshades, as on classic designs, to aim sunlight in?
-- A Coriolis "feel" option: deflect dropped objects or the walker's path.
+- Throw or drop a ball and watch it curve (the flight code is ready for it).
+- Enter the buildings; vary the towns; a docking port at the hub's axis.
 - Solar arrays and radiators on the hub, docking at the axis.
 - Displace the Moon's limb by the elevation map.
 - Polar caps from real polar data (LOLA polar stereographic DEMs, LROC WAC

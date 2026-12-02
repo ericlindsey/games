@@ -21,9 +21,11 @@ export const stationVertex = /* glsl */ `
 varying vec3 vPos;
 varying vec3 vNrm;
 varying vec3 vCol;
+varying vec2 vUv;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vPos = wp.xyz;
+  vUv = uv;
   vNrm = normalize(mat3(modelMatrix) * normal);
 #ifdef USE_COLOR
   vCol = color;
@@ -46,6 +48,11 @@ uniform float uR, uH, uHW;
 uniform float uCeilN, uCeilFill, uCeilHalfZ;
 uniform float uSideN, uSideFill, uSideLo, uSideHi;
 uniform float uSpokeN, uSpokeR, uHubR, uHubHalfL;
+uniform float uShaftHalf, uZoneAng, uZoneHalf, uStreetHW;
+#define MAXB 16
+uniform vec4 uBldA[MAXB];   // per building of a town: arc offset from the spoke (at the floor), z, half length, half depth
+uniform vec4 uBldB[MAXB];   // height, type, seed, how far its base sinks at the ends
+uniform float uBldN;
 uniform float uRibN, uRibD;
 uniform float uTreeN, uTreeRows, uCrownH;
 uniform sampler2D uTreeTex;
@@ -53,7 +60,7 @@ uniform float uPathHW, uBedW;
 uniform float uLampN, uLampZ, uLampH;
 uniform vec3 uSunDir, uSunCol, uMoonDir, uMoonCol;
 uniform float uCabin, uBounce;
-uniform int uKind;   // 0 floor, 1 ceiling, 2 side wall, 3 hub/spoke, 4 trunk, 5 foliage, 6 rib, 7 wood, 8 dark metal, 9 lamp head
+uniform int uKind;   // 0 floor, 1 ceiling, 2 side wall, 3 hub, 4 trunk, 5 foliage, 6 rib/shaft, 7 wood, 8 dark metal, 9 lamp head, 10 building
 
 uniform sampler2D uAlbA, uNrmA, uAlbB, uNrmB, uAlbC, uNrmC, uAlbD, uNrmD;
 uniform float uSizeA, uSizeB, uSizeC, uSizeD;
@@ -61,6 +68,11 @@ uniform float uSizeA, uSizeB, uSizeC, uSizeD;
 varying vec3 vPos;
 varying vec3 vNrm;
 varying vec3 vCol;
+varying vec2 vUv;
+
+// This fragment's footprint in metres: glazing bars much thinner than a pixel
+// are left out (as glass), so from afar they can't alias into moiré.
+float gPx = 0.0;
 
 const float PI = 3.14159265;
 const float TAU = 6.28318531;
@@ -85,11 +97,33 @@ float vnoise(vec2 p) {
              mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
 }
 
+// ----------------------------------------------------------- spokes, towns ----
+
+// Angle from the nearest spoke (spokes at k·2π/N); k is that spoke's index.
+float spokeOff(float a, out float k) {
+  float sp = TAU / uSpokeN;
+  k = floor(a / sp + 0.5);
+  return a - k * sp;
+}
+// In a town (the stretch of ring round a lift where the offices and shops are)?
+bool inZoneA(float a) {
+  if (uSpokeN < 0.5) return false;
+  float k;
+  return abs(spokeOff(a, k)) < uZoneAng;
+}
+// Inside a lift shaft's square (straight, along its spoke), widened by m.
+bool inShaft(vec3 q, float m) {
+  if (uSpokeN < 0.5) return false;
+  float k;
+  float da = spokeOff(angOf(q.xy), k);
+  return abs(length(q.xy) * sin(da)) < uShaftHalf + m && abs(q.z) < uShaftHalf + m;
+}
+
 // ---------------------------------------------------------------- windows ----
 
-// Ceiling glass: a skylight round the ring, centred across the width, broken
-// where a spoke meets the ceiling. m > 0 widens the panes and drops the
-// mullions (used to draw frames). Glazing bars every ~1.8 m both ways.
+// Ceiling glass: a skylight round the ring, centred across the width, closed
+// over the towns. m > 0 widens the panes and drops the mullions (used to draw
+// frames). Glazing bars every ~5 m both ways.
 bool ceilGlass(vec3 q, float m) {
   if (uCeilN < 0.5 || uCeilFill <= 0.0) return false;
   if (abs(q.z) > uCeilHalfZ + m) return false;
@@ -102,17 +136,16 @@ bool ceilGlass(vec3 q, float m) {
   float hl = 0.5 * uCeilFill * clen;
   if (abs(u) > hl + m) return false;
   if (uSpokeN > 0.5) {
-    float sp = TAU / uSpokeN;
-    float d = abs(mod((k + 0.5) * cell + 0.5 * sp, sp) - 0.5 * sp) * rc;
-    if (d < uSpokeR + 0.5 * clen + 0.5) return false;
+    float ks;
+    if (abs(spokeOff((k + 0.5) * cell, ks)) < uZoneAng + 0.5 * cell) return false;
   }
-  float bw = 0.05 - m;
-  if (bw > 0.0) {
-    float nu = max(1.0, floor(2.0 * hl / 1.8));
+  float bw = 0.08 - m;
+  if (bw > 0.0 && gPx < bw * 2.5) {
+    float nu = max(1.0, floor(2.0 * hl / 5.0));
     float pu = 2.0 * hl / nu;
     float xu = mod(u + hl, pu);
     if (min(xu, pu - xu) < bw && abs(u) < hl - bw) return false;
-    float nz = max(1.0, floor(2.0 * uCeilHalfZ / 1.8));
+    float nz = max(1.0, floor(2.0 * uCeilHalfZ / 5.0));
     float pz = 2.0 * uCeilHalfZ / nz;
     float xz = mod(q.z + uCeilHalfZ, pz);
     if (min(xz, pz - xz) < bw && abs(q.z) < uCeilHalfZ - bw) return false;
@@ -120,7 +153,8 @@ bool ceilGlass(vec3 q, float m) {
   return true;
 }
 
-// Side-wall glass: a band of windows between sill and head height, all round.
+// Side-wall glass: a band of windows between sill and head height, all round
+// but for the towns.
 bool sideGlass(vec3 q, float m) {
   if (uSideN < 0.5 || uSideFill <= 0.0) return false;
   float h = uR - length(q.xy);
@@ -132,20 +166,41 @@ bool sideGlass(vec3 q, float m) {
   float u = (a / cell - k - 0.5) * clen;
   float hl = 0.5 * uSideFill * clen;
   if (abs(u) > hl + m) return false;
-  float bw = 0.04 - m;
-  if (bw > 0.0) {
-    float nu = max(1.0, floor(2.0 * hl / 1.4));
+  if (uSpokeN > 0.5) {
+    float ks;
+    if (abs(spokeOff((k + 0.5) * cell, ks)) < uZoneAng + 0.5 * cell) return false;
+  }
+  float bw = 0.06 - m;
+  if (bw > 0.0 && gPx < bw * 2.5) {
+    float nu = max(1.0, floor(2.0 * hl / 3.5));
     float pu = 2.0 * hl / nu;
     float xu = mod(u + hl, pu);
     if (min(xu, pu - xu) < bw && abs(u) < hl - bw) return false;
     float span = uSideHi - uSideLo;
-    float nh = max(1.0, floor(span / 1.6));
+    float nh = max(1.0, floor(span / 4.0));
     float ph = span / nh;
     float xh = mod(h - uSideLo, ph);
     if (min(xh, ph - xh) < bw && h > uSideLo + bw && h < uSideHi - bw) return false;
   }
   return true;
 }
+
+// The hub's end walls: a round window, a docking collar at the axis, eight
+// radial bars and a ring.
+bool capGlass(vec3 q, float m) {
+  float r = length(q.xy);
+  if (r > uHubR * 0.8 + m || r < max(1.2, uHubR * 0.16) - m) return false;
+  float bw = 0.22 - m;
+  if (bw > 0.0) {
+    float a = mod(angOf(q.xy), TAU / 8.0);
+    if (r * sin(min(a, TAU / 8.0 - a)) < bw) return false;
+    if (abs(r - uHubR * 0.5) < bw) return false;
+  }
+  return true;
+}
+
+// Ceiling and hub barrel are open where a lift shaft passes through them.
+bool ceilOpen(vec3 q) { return ceilGlass(q, 0.0) || inShaft(q, 0.0); }
 
 // ------------------------------------------------------------ trees data ----
 
@@ -157,6 +212,71 @@ vec3 crownCentre(vec4 A, vec4 B) {
   return vec3((uR - B.x) * cos(A.x), (uR - B.x) * sin(A.x), A.y);
 }
 int wrapTree(float k) { return int(mod(k, uTreeN)); }
+
+// ------------------------------------------------------------- buildings ----
+
+// A building of town k in its box frame: x along the ring, y up from the
+// floor (toward the axis at its centre), z across; the same for a direction.
+void bldFrame(int i, float k, out vec2 rc2, out vec2 tc) {
+  float ac = k * TAU / uSpokeN + uBldA[i].x / uR;
+  rc2 = vec2(cos(ac), sin(ac));
+  tc = vec2(-rc2.y, rc2.x);
+}
+// Does the ray p + tL (t > 0) pass through a building of the nearest town?
+bool hitTown(vec3 p, vec3 L) {
+  if (uBldN < 0.5) return false;
+  float k;
+  if (abs(spokeOff(angOf(p.xy), k)) > uZoneAng * 1.5) return false;
+  for (int i = 0; i < MAXB; i++) {
+    if (float(i) >= uBldN) break;
+    vec2 rc2, tc;
+    bldFrame(i, k, rc2, tc);
+    vec4 A = uBldA[i], B = uBldB[i];
+    vec3 o = vec3(dot(p.xy, tc), uR - dot(p.xy, rc2), p.z - A.y);
+    vec3 d = vec3(dot(L.xy, tc), -dot(L.xy, rc2), L.z);
+    d = sign(d) * max(abs(d), vec3(1e-6)) + vec3(equal(d, vec3(0.0))) * 1e-6;
+    vec3 inv = 1.0 / d;
+    vec3 t0 = (vec3(-A.z, -B.w, -A.w) - o) * inv, t1 = (vec3(A.z, B.x, A.w) - o) * inv;
+    vec3 tn = min(t0, t1), tf = max(t0, t1);
+    float tin = max(max(tn.x, tn.y), tn.z), tout = min(min(tf.x, tf.y), tf.z);
+    if (tout > max(tin, EPS)) return true;
+  }
+  return false;
+}
+// Darkening of the floor at the foot of the town's buildings.
+float townAO(vec3 p) {
+  if (uBldN < 0.5) return 1.0;
+  float k;
+  if (abs(spokeOff(angOf(p.xy), k)) > uZoneAng * 1.2) return 1.0;
+  float ao = 1.0;
+  for (int i = 0; i < MAXB; i++) {
+    if (float(i) >= uBldN) break;
+    vec2 rc2, tc;
+    bldFrame(i, k, rc2, tc);
+    vec2 q = vec2(dot(p.xy, tc), p.z - uBldA[i].y);
+    float d = length(max(abs(q) - uBldA[i].zw, vec2(0.0)));
+    ao *= mix(0.5, 1.0, smoothstep(0.0, 2.5, d));
+  }
+  return ao;
+}
+
+// Through a window into a room: o is the point on the glass in room
+// coordinates (x across, y up from the room's floor), d the view ray in the
+// facade's frame (z into the building). Returns the room's lit colour.
+vec3 room(vec2 o, vec2 size, float depth, vec3 d, float hue) {
+  d.z = max(d.z, 1e-3);
+  float tx = d.x > 0.0 ? (size.x - o.x) / max(d.x, 1e-4) : o.x / max(-d.x, 1e-4);
+  float ty = d.y > 0.0 ? (size.y - o.y) / max(d.y, 1e-4) : o.y / max(-d.y, 1e-4);
+  float tz = depth / d.z;
+  float t = min(min(tx, ty), tz);
+  vec3 h = vec3(o, 0.0) + d * t;
+  vec3 wall = mix(vec3(0.78, 0.74, 0.66), vec3(0.62, 0.68, 0.74), hue);
+  vec3 c;
+  if (t == tz) c = wall * (h.y < 0.95 ? 0.4 + 0.3 * step(0.5, fract(h.x / 1.6)) : 1.0);   // back wall, desks
+  else if (t == ty) c = d.y > 0.0 ? vec3(1.6, 1.55, 1.45) : vec3(0.22, 0.21, 0.2);       // lit ceiling, floor
+  else c = wall * 0.75;
+  return c * mix(1.0, 0.45, clamp(h.z / depth, 0.0, 1.0));
+}
 
 // ------------------------------------------------------------- shadowing ----
 
@@ -180,16 +300,16 @@ float occl(vec3 p, vec3 L) {
     if (d > 0.0) {
       s = sqrt(d);
       t = (-b - s) / a;
-      if (t > EPS) { vec3 q = p + t * L; if (abs(q.z) <= uHW && !ceilGlass(q, 0.0)) return 0.0; }
+      if (t > EPS) { vec3 q = p + t * L; if (abs(q.z) <= uHW && !ceilOpen(q)) return 0.0; }
       t = (-b + s) / a;
-      if (t > EPS) { vec3 q = p + t * L; if (abs(q.z) <= uHW && !ceilGlass(q, 0.0)) return 0.0; }
+      if (t > EPS) { vec3 q = p + t * L; if (abs(q.z) <= uHW && !ceilOpen(q)) return 0.0; }
     }
-    // hub barrel
+    // hub barrel, open only where the shafts come in
     d = b * b - a * (pp - uHubR * uHubR);
     if (d > 0.0) {
       s = sqrt(d);
-      t = (-b - s) / a; if (t > EPS && abs(p.z + t * L.z) <= uHubHalfL) return 0.0;
-      t = (-b + s) / a; if (t > EPS && abs(p.z + t * L.z) <= uHubHalfL) return 0.0;
+      t = (-b - s) / a; if (t > EPS) { vec3 q = p + t * L; if (abs(q.z) <= uHubHalfL && !inShaft(q, 0.0)) return 0.0; }
+      t = (-b + s) / a; if (t > EPS) { vec3 q = p + t * L; if (abs(q.z) <= uHubHalfL && !inShaft(q, 0.0)) return 0.0; }
     }
   }
   if (abs(L.z) > 1e-6) {
@@ -203,26 +323,11 @@ float occl(vec3 p, vec3 L) {
       }
       float zh = i == 0 ? uHubHalfL : -uHubHalfL;
       t = (zh - p.z) / L.z;
-      if (t > EPS && length((p + t * L).xy) <= uHubR) return 0.0;
+      if (t > EPS) { vec3 q = p + t * L; if (length(q.xy) <= uHubR && !capGlass(q, 0.0)) return 0.0; }
     }
   }
-  // spokes: finite cylinders from the hub out to the ceiling
-  for (int k = 0; k < 12; k++) {
-    if (float(k) >= uSpokeN) break;
-    float ang = float(k) * TAU / uSpokeN;
-    vec3 D = vec3(cos(ang), sin(ang), 0.0);
-    vec3 w = p - dot(p, D) * D;
-    vec3 v = L - dot(L, D) * D;
-    float aa = dot(v, v);
-    if (aa < 1e-9) continue;
-    float bb = dot(w, v);
-    float dd = bb * bb - aa * (dot(w, w) - uSpokeR * uSpokeR);
-    if (dd <= 0.0) continue;
-    float ss = sqrt(dd);
-    float t0 = (-bb - ss) / aa, t1 = (-bb + ss) / aa;
-    if (t0 > EPS) { float x = dot(p + t0 * L, D); if (x >= uHubR && x <= rc) return 0.0; }
-    if (t1 > EPS) { float x = dot(p + t1 * L, D); if (x >= uHubR && x <= rc) return 0.0; }
-  }
+  // the towns' buildings
+  if (hitTown(p, L)) return 0.0;
   // ribs: thin radial slabs at every ceiling frame, a beam under the ceiling
   // and a post down each wall; tested near the point and where the ray leaves
   // the rib layer
@@ -370,15 +475,21 @@ vec3 ggx(vec3 N, vec3 V, vec3 L, float rough, vec3 F0) {
 
 void main() {
   vec3 p = vPos;
-  if (uKind == 1 && ceilGlass(p, 0.0)) discard;
+  vec3 dpx = dFdx(p), dpy = dFdy(p);
+  float px = length(fwidth(p));
+  vec2 uvx = dFdx(vUv), uvy = dFdy(vUv);
+  gPx = px;
+  if (uKind == 1 && ceilOpen(p)) discard;
   if (uKind == 2 && sideGlass(p, 0.0)) discard;
+  if (uKind == 6 && px > 1.2) discard;          // beams far thinner than a pixel: drawn as lines (see station.js)
+  bool hubCap = uKind == 3 && abs(vNrm.z) > 0.5;
+  if (uKind == 3 && (hubCap ? capGlass(p, 0.0) : inShaft(p, 0.0))) discard;
 
   vec3 Ng = normalize(vNrm);
   if (!gl_FrontFacing) Ng = -Ng;
   bool shell = uKind <= 2;
   bool inside = gl_FrontFacing && shell;
-  vec3 dpx = dFdx(p), dpy = dFdy(p);
-  float px = length(fwidth(p));
+  bool hubIn = uKind == 3 && !gl_FrontFacing;
   float r = length(p.xy);
   float rc = uR - uH;
   vec3 rhat = vec3(p.xy / max(r, 1e-3), 0.0);
@@ -400,7 +511,22 @@ void main() {
     float edgeIn = uHW - min(2.0, uHW * 0.2);
     vec3 tn = vec3(0.0, 0.0, 1.0);
     vec4 tx;
-    if (az < uPathHW + 0.12) {
+    bool town = inZoneA(angOf(p.xy));
+    if (town) {
+      // the towns: paved all over, a lighter boulevard down the middle, steel by the walls
+      vec2 uv = vec2(arcM(p.xy, uR, uSizeA), p.z);
+      tx = samp(uAlbA, uv * 1.25, dux * 1.25, duy * 1.25, uSizeA);
+      tn = tnorm(uNrmA, uv * 1.25, dux * 1.25, duy * 1.25, uSizeA, 0.7);
+      alb = tx.rgb * (az < uStreetHW ? 1.25 : 0.95); rough = tx.a;
+      float kerb = 1.0 - smoothstep(0.15, 0.15 + px, abs(az - uStreetHW));
+      alb = mix(alb, vec3(0.32, 0.31, 0.3), kerb);
+      float ks;
+      float sArc = spokeOff(angOf(p.xy), ks) * uR;
+      float ring = max(abs(sArc), az);
+      alb = mix(alb, vec3(0.5, 0.48, 0.44), (1.0 - smoothstep(uShaftHalf + 2.8, uShaftHalf + 2.8 + px, ring)) * 0.6);
+      if (az > edgeIn) { alb = vec3(0.2, 0.21, 0.22); metal = 0.6; rough = 0.5; }
+      ao *= townAO(p);
+    } else if (az < uPathHW + 0.12) {
       vec2 uv = vec2(arcM(p.xy, uR, uSizeA), p.z + uPathHW);
       tx = samp(uAlbA, uv, dux, duy, uSizeA);
       tn = tnorm(uNrmA, uv, dux, duy, uSizeA, 1.0);
@@ -461,6 +587,7 @@ void main() {
         float k = k0 + float(j);
         float side = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
         float ang = (k + 0.5) * cell;
+        if (inZoneA(ang)) continue;
         vec3 c = vec3(uR * cos(ang), uR * sin(ang), 0.0);
         vec3 dl = p - c - vec3(0.0, 0.0, side * uLampZ);
         ao *= 1.0 - 0.6 * exp(-dot(dl, dl) / 0.03);
@@ -476,10 +603,17 @@ void main() {
     vec3 tn = tnorm(uNrmA, uv, dux, duy, uSizeA, 1.0);
     alb = tx.rgb; rough = tx.a;
     N = normalize(T * tn.x + vec3(0.0, 0.0, 1.0) * tn.y + Ng * tn.z);
-    if (ceilGlass(p, 0.12)) { alb = vec3(0.05, 0.055, 0.06); rough = 0.35; metal = 0.8; N = Ng; }
+    if (ceilGlass(p, 0.12) || inShaft(p, 0.3)) { alb = vec3(0.05, 0.055, 0.06); rough = 0.35; metal = 0.8; N = Ng; }
     float sz = uCeilFill > 0.0 && uCeilHalfZ > 0.5 ? uCeilHalfZ + 0.6 : uHW * 0.5;
     float strip = 1.0 - smoothstep(0.15, 0.15 + px, abs(az - sz));
     emis = vec3(1.0, 0.94, 0.84) * strip * uCabin * 3.0;
+    if (inZoneA(angOf(p.xy))) {
+      // over the towns, light panels in a grid
+      vec2 g = vec2(arcM(p.xy, rc, 6.0), p.z + 3.0);
+      vec2 f = abs(mod(g, 6.0) - 3.0);
+      float panel = (1.0 - smoothstep(0.7, 0.7 + px, f.x)) * (1.0 - smoothstep(0.7, 0.7 + px, f.y));
+      emis += vec3(1.0, 0.96, 0.9) * panel * (0.15 + uCabin * 3.0);
+    }
     amb = 0.4;
     ao *= mix(0.55, 1.0, smoothstep(0.0, 1.2, uHW - az));
   } else if (inside && uKind == 2) {
@@ -516,9 +650,29 @@ void main() {
     if (uKind == 2 && sideGlass(p, 0.12)) { alb = vec3(0.07); N = Ng; }
   } else {
     vec4 tx; vec3 tn;
-    if (uKind == 3) {                                   // hub and spokes
+    if (hubIn) {                                        // inside the hub: panels, light strips, framed openings
+      if (hubCap) {
+        triplanar(uAlbB, uNrmB, p, Ng, uSizeB, 1.0, tx, N);
+        alb = tx.rgb; rough = tx.a;
+        if (capGlass(p, 0.25)) { alb = vec3(0.05, 0.055, 0.06); rough = 0.35; metal = 0.8; N = Ng; }
+      } else {
+        vec2 uv = vec2(arcM(p.xy, uHubR, uSizeB), p.z);
+        tx = samp(uAlbB, uv, dux, duy, uSizeB);
+        vec3 tn = tnorm(uNrmB, uv, dux, duy, uSizeB, 1.0);
+        alb = tx.rgb; rough = tx.a;
+        N = normalize(T * tn.x + vec3(0.0, 0.0, 1.0) * tn.y + Ng * tn.z);
+        float sa = arcM(p.xy, uHubR, TAU * uHubR / 4.0);
+        float d4 = abs(mod(sa + TAU * uHubR / 8.0, TAU * uHubR / 4.0) - TAU * uHubR / 8.0);
+        emis = vec3(1.0, 0.95, 0.88) * (1.0 - smoothstep(0.25, 0.25 + px, d4)) * (0.2 + uCabin * 3.0);
+        float rail = lines(p.z, 8.0, 0.05, px);                     // handrail rings every 8 m
+        alb = mix(alb, vec3(0.7, 0.45, 0.1), rail);
+        if (inShaft(p, 0.35)) { alb = vec3(0.6, 0.42, 0.08); rough = 0.4; metal = 0.5; N = Ng; }   // painted collar round each lift
+      }
+      amb = 0.9;
+    } else if (uKind == 3) {                            // the hub from outside
       triplanar(uAlbA, uNrmA, p, Ng, uSizeA, 1.0, tx, N);
       alb = tx.rgb; rough = tx.a; metal = 0.3;
+      if (hubCap && capGlass(p, 0.25)) { alb = vec3(0.07); N = Ng; }
     } else if (uKind == 4) {                            // bark
       triplanar(uAlbA, uNrmA, p, Ng, uSizeA, 1.2, tx, N);
       alb = tx.rgb * vCol; rough = 0.95;
@@ -539,6 +693,70 @@ void main() {
       triplanar(uAlbA, uNrmA, p, Ng, uSizeA, 0.4, tx, N);
       alb = vec3(0.04, 0.045, 0.05) * (0.8 + 0.4 * tx.r); rough = 0.35; metal = 0.6;
       amb = 0.8;
+    } else if (uKind == 10) {                           // the towns' buildings
+      float type = vCol.r, seed = vCol.g, bh = vCol.b;
+      if (type > 9.5) {                                 // flat roofs
+        triplanar(uAlbA, uNrmA, p, Ng, uSizeA, 0.6, tx, N);
+        alb = vec3(0.17, 0.17, 0.18) * (0.75 + 0.5 * tx.r); rough = 0.9;
+        amb = 0.6;
+      } else {
+        vec3 clad = seed < 0.25 ? vec3(0.62, 0.56, 0.47) : seed < 0.5 ? vec3(0.72, 0.72, 0.7)
+                  : seed < 0.75 ? vec3(0.56, 0.34, 0.26) : vec3(0.38, 0.43, 0.49);
+        tx = samp(uAlbA, vUv, uvx, uvy, uSizeA);
+        vec3 tn = tnorm(uNrmA, vUv, uvx, uvy, uSizeA, 0.6);
+        vec3 Tf = normalize(cross(upL, Ng));
+        alb = clad * (0.75 + 0.5 * tx.r); rough = 0.75;
+        N = normalize(Tf * tn.x + upL * tn.y + Ng * tn.z);
+        amb = 0.7;
+        float u = vUv.x, v = vUv.y;
+        vec2 fp = fwidth(vUv);
+        bool shops = type < 0.5 || type > 1.5;
+        float glass = 0.0;
+        vec3 rm = vec3(0.0);
+        vec3 Vv = normalize(cameraPosition - p);
+        vec3 rd = vec3(dot(-Vv, Tf), dot(-Vv, upL), dot(Vv, Ng));
+        const float GROUND = 5.0, ST = 3.8;
+        if (v < GROUND) {
+          if (v > 0.15 && v < 4.0) {                     // shopfronts (or a lobby), mullions every 2 m
+            glass = 1.0 - lines(u, 2.0, 0.05, fp.x);
+            float unit = floor(u / 8.0);
+            float hue = hash12(vec2(unit, seed * 97.0));
+            rm = room(vec2(mod(u, 8.0), v - 0.15), vec2(8.0, 3.85), 9.0, rd, hue)
+               * (shops ? mix(vec3(1.0, 0.82, 0.6), vec3(0.85, 0.95, 1.0), step(0.6, hue)) * 0.75 : vec3(0.5));
+          } else if (shops && v > 4.15 && v < 4.85) {    // a lit sign over each shop
+            float unit = floor(u / 8.0);
+            float h1 = hash12(vec2(unit, seed * 51.0));
+            vec3 sc = h1 < 0.2 ? vec3(0.9, 0.2, 0.15) : h1 < 0.4 ? vec3(0.2, 0.55, 0.9) : h1 < 0.6 ? vec3(0.95, 0.7, 0.2)
+                    : h1 < 0.8 ? vec3(0.3, 0.8, 0.45) : vec3(0.9, 0.9, 0.85);
+            float lx = mod(u, 8.0);
+            float letters = step(1.2, lx) * step(lx, 1.2 + 2.0 + 3.0 * h1) * step(0.35, hash12(vec2(floor(u * 3.0), unit)));
+            float ly = step(4.3, v) * step(v, 4.7);
+            alb = vec3(0.06); rough = 0.4;
+            emis += sc * letters * ly * 0.9;
+          }
+        } else if (v < bh - 0.8) {
+          float n = floor((v - GROUND) / ST);
+          float fv = v - GROUND - n * ST;
+          float lo = type < 0.5 ? 1.3 : 0.95, hi = type < 0.5 ? 2.6 : 3.5;
+          float bay = type < 0.5 ? 3.0 : 1.5;
+          float band = step(lo, fv) * step(fv, hi);
+          glass = band * (1.0 - lines(u, bay, 0.05, fp.x));
+          float roomN = floor(u / 4.5);
+          float hr = hash12(vec2(roomN + n * 31.0, seed * 73.0));
+          float lit = hr < 0.3 ? 0.08 : 0.4 + 0.5 * hr;
+          rm = room(vec2(mod(u, 4.5), fv), vec2(4.5, ST), 6.0, rd, hash12(vec2(n, seed))) * lit * vec3(1.0, 0.96, 0.88) * 0.55;
+          if (hash12(vec2(roomN * 1.7 + n, seed * 13.0)) < 0.15) rm = vec3(0.32, 0.29, 0.24) * lit * 0.6;   // blinds down
+        }
+        if (glass > 0.0) {
+          float F = 0.04 + 0.96 * pow(1.0 - max(dot(Ng, Vv), 0.0), 5.0);
+          emis += rm * (1.0 - F) * glass;
+          alb = mix(alb, vec3(0.015, 0.02, 0.025), glass);
+          rough = mix(rough, 0.06, glass);
+          amb = mix(amb, 0.05, glass);
+          N = normalize(mix(N, Ng, glass));
+        }
+        ao *= mix(0.6, 1.0, smoothstep(0.0, 1.5, v));
+      }
     } else {                                            // lamp globe
       alb = vec3(0.8); rough = 0.2;
       emis = vec3(1.0, 0.85, 0.6) * uCabin * 12.0;
@@ -570,7 +788,7 @@ void main() {
     col += uMoonCol * dif * clamp((dot(N, uMoonDir) + 0.4) / 1.4, 0.0, 1.0) * vis;
   }
 
-  bool lit = inside || uKind >= 4;
+  bool lit = inside || hubIn || uKind >= 4;
   if (lit) {
     // cabin light: mostly from above; sunlight bounced off nearby floor from below
     float hemi = 0.6 + 0.4 * dot(N, upL);
@@ -586,6 +804,7 @@ void main() {
         float k = k0 + float(j);
         float side = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
         float ang = (k + 0.5) * cell;
+        if (inZoneA(ang)) continue;
         vec3 lp = vec3((uR - uLampH) * cos(ang), (uR - uLampH) * sin(ang), side * uLampZ);
         vec3 dl = lp - p;
         float d2 = dot(dl, dl);

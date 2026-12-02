@@ -5,7 +5,9 @@ Moon, for choosing the station's dimensions by standing inside it. Sliders set
 the ring's diameter, axial width, floor gravity and deck height, the window
 glazing, the spin axis's orientation, the position in orbit and the Moon's
 angular size; the view, the sunlight through the windows and the numbers
-(rpm, rim speed, Coriolis, gradient, orbit) follow.
+(rpm, rim speed, Coriolis, gradient, orbit) follow. You can jump (and feel the
+Coriolis drift), ride a glass lift up a spoke to the nearly weightless hub,
+float across it and ride another lift down.
 
 **Read `PLAN.md` first** for what exists, what is rough, and the open questions.
 
@@ -24,8 +26,30 @@ angular size; the view, the sunlight through the windows and the numbers
   round the Sun line. As the station orbits, the Moon moves across its sky.
 - **Time rate** scales spin and orbit together, so they stay consistent. At high
   rates the spin strobes; pause (0) to study a moment.
-- The camera is in the rotating frame. Walking is kinematic: there is no
-  simulated Coriolis push on the walker (the readout reports its size instead).
+- **The walker** (`src/motion.js`) lives in the rotating frame. Walking on a
+  surface is kinematic; everything off a surface is real: a flight step is
+  solved exactly (a straight line in the inertial frame, turned back by −ωh),
+  so centrifugal and Coriolis effects are never approximated. A standing jump
+  at 1 g rises 0.5 m and lands 4.5 cm spinward; on small rings or at low g the
+  drift is metres. The legs push at 2.25 g over 0.4 m, so take-off speed is
+  √(2·0.4·(2.25 g − g_felt)): jumps scale with the gravity you feel, which
+  includes running spin- or antispinward ((ωr + v)²/r). Player physics runs
+  at the real spin rate in real time (the time-rate slider is for the sky).
+- **Lifts**: one square glass shaft per spoke, deck to hub, one car each. Cars
+  accelerate at 0.15 g to ~20 m/s (Shift: express, 3× the acceleration, 4×
+  the speed); the readout gives the felt gravity (ω²r plus the car's
+  acceleration) and the sideways Coriolis push (2ωv, spinward going up). Idle
+  cars go to the hub while you are up there and back to the deck when you're
+  not. You leave a car at the hub through its open roof.
+- **The hub** is small (3% of the ring's radius, so 0.03 g at its wall at the
+  defaults). In flight your body keeps its orientation against the stars, so
+  the hub turns round you; on a near-weightless surface an orange line shows
+  where a push-off toward your view would carry you (`predictPath`, the same
+  code as the flight).
+- **Camera**: a quaternion in the station frame (`qCam` in main.js), so
+  floating past the axis never flips it. On a surface it turns with you round
+  the ring and is rolled level with the surface's up, fast in firm gravity and
+  slowly near zero g; in flight it is turned by −ω per second.
 
 ## Rendering
 
@@ -41,9 +65,11 @@ angular size; the view, the sunlight through the windows and the numbers
   foliage mesh detail (`QUALITY` define in the shaders).
 - **Sunlight is ray-traced analytically in the station's fragment shader**
   (`src/stationShader.js`, `occl()`): each point tests a ray toward the Sun
-  against the floor shell, ceiling (with its window grid), side walls (with
-  theirs), hub, spokes, the ribs, and the nearest tree crowns (ellipsoids read
-  from a float data texture, two texels per tree). No shadow maps, so window
+  against the floor shell, ceiling (with its window grid and the shaft holes),
+  side walls (with theirs), hub (with its end windows and shaft openings), the
+  ribs, the nearest town's buildings (boxes, from uniform arrays: every town is
+  the same), and the nearest tree crowns (ellipsoids read from a float data
+  texture, two texels per tree). The glass lift shafts cast no shadow. No shadow maps, so window
   light is exact at any ring size. The same `ceilGlass()` / `sideGlass()`
   functions cut the window holes (by `discard`), so what you see through and
   what light comes through always agree. If you add structure that should cast
@@ -51,6 +77,22 @@ angular size; the view, the sunlight through the windows and the numbers
   those functions and `computeLayout()`. Small things (benches, lamps, shrubs,
   trunks) cast no ray-traced shadow; they get analytic ambient occlusion on the
   floor instead.
+- **Towns**: round each spoke (±18% of the spoke spacing) the skylight and side
+  windows close and the park gives way to a paved boulevard, a plaza at the
+  lift, and blocks of shops and offices (`layoutBuildings` in layout.js, at
+  most 16 per town, mirrored). Facades are procedural in the shader (kind 10):
+  storeys, mullions, shop signs, and rooms seen through the windows by
+  interior mapping (`room()`). The trees, lamps, benches and shrubs keep out.
+- **Aliasing from afar**: bays are ~15 m and glazing bars ~5 m apart, and a
+  bar is left out (as glass) where the pixel footprint (`gPx`) is over 2.5×
+  its width, for the window holes and their shadows alike. Steel beams (kind
+  6) far thinner than a pixel are discarded and each spoke is drawn instead as
+  a 1-pixel line as bright as the share of the pixel the shaft covers
+  (`spokeLines`, using `uPxAngle`).
+- **Glass** (shafts and cars) is drawn in a third pass after the sky
+  (`glassScene`): an additive sheen and sun glint, only where the stencil is
+  clear (over sky), with no depth test. Over station surfaces glass is
+  invisible, like the windows.
 - **Textures** are generated at load by `src/textures.js` (about a second):
   512² tileable albedo+roughness and normal maps for grass, pavers, deck plate,
   wall and ceiling panels, hull, bark, wood, leaves and soil. Shells are sampled
@@ -93,8 +135,9 @@ src/
   main.js           boot, wiring, frame loop, window.station console handle
   params.js         slider definitions, ranges, defaults, URL-hash save/load (pure)
   physics.js        spin, orbit, moonlight, readout numbers (pure)
-  layout.js         computeLayout(): windows, ribs, spokes, lamps, trees (pure, seeded)
-  station.js        meshes and materials: shells, ribs, hub, lamps, benches, trees, shrubs
+  motion.js         the walker and the lift cars in the rotating frame (pure)
+  layout.js         computeLayout(): windows, ribs, hub, shafts, towns, lamps, trees (pure, seeded)
+  station.js        meshes and materials: shells, ribs, hub, shafts, cars, glass, buildings, lamps, trees
   stationShader.js  station GLSL: window patterns, occl(), texturing, lighting, AO
   textures.js       procedural tileable textures (albedo+roughness, normal maps)
   post.js           HDR target, bloom, tone mapping to screen
@@ -126,15 +169,19 @@ on every module there when releasing, so a cached old file never mixes in.
   right thumb looks, panel slides in from the right). Keep geometry budgets:
   at most ~600 trees and ~1200 shrubs however big the ring (`layout.js`,
   `station.js`); bigger rings space them out.
-- Walking: right = forward × up, with up = −r̂ (toward the axis). In tangent
-  (t̂) and axial (ẑ) parts that is right = cos(yaw)·ẑ − sin(yaw)·t̂.
+- Walking: forward is the view projected onto the surface; right = forward ×
+  up, with up the surface's up (−r̂ on the deck, in a car and on the hub wall).
+- Input: Space (or the Jump / Push off button) jumps; E (or Ride) runs a lift;
+  Shift runs, and makes a lift go express.
 
 ## How to verify a change
 
 1. `node --test tests/unit.test.mjs` (physics and parameter round-trips).
 2. `node tools/shoot.mjs --out <dir>` and look at every picture. It fails on any
    console error or shader compile error. Views: default (sun streaming in),
-   moon, earth (zoomed), outside, big-ring, small-ring. In this container's
+   moon, earth (zoomed), outside, big-ring, small-ring, town, lift (in a car
+   at the deck), ride (half way up), hub (in a car at the hub, with the aim
+   line), float (drifting across the hub). In this container's
    software WebGL a Moon-filled frame takes tens of seconds, so the whole run
    takes several minutes; that is the CPU renderer, not the game.
 3. For input or layout changes, also check a phone viewport (Playwright
@@ -142,4 +189,7 @@ on every module there when releasing, so a cached old file never mixes in.
 
 Console handle (`window.station`): `set(key, value)`, `aim('moon'|'earth'|'sun')`,
 `spin` (get/set), `spinForHighest(target)`, `setMode('inside'|'outside')`,
-`params`, `player`, `layout`, `frameMs`.
+`look(yawDeg, pitchDeg)` (relative to the local floor),
+`goTo('town'|'lift'|'ride'|'hub'|'float')`, `params`, `player` (the walker:
+`e` eye position, `v` velocity, `surf`, `felt`, `lastJump`), `cars`, `layout`,
+`frameMs`.

@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { PARAMS, BY_KEY, defaults, fromHash, toHash } from './params.js';
 import { derive, moonlightRatio, EYE, EARTH_DIST } from './physics.js';
-import { computeLayout, makeUniforms, applyLayout, buildStation, disposeGroup } from './station.js';
+import { computeLayout, makeUniforms, applyLayout, buildStation, disposeGroup, placeCars } from './station.js';
+import { makePlayer, placeOnFloor, makeCars, stepCars, stepPlayer, callCars, predictPath, surfaceUp, carAtTop, carAtBottom } from './motion.js';
 import { Sky } from './sky.js';
 import { Controls } from './controls.js';
 import { buildPanel, readoutHTML } from './ui.js';
@@ -35,8 +36,11 @@ const uniforms = makeUniforms();
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(params.fov, 1, 0.05, 20000);
 const sky = new Sky();
+const glassScene = new THREE.Scene();       // lift glass, drawn after the sky
 let layout = null;
 let stationGroup = null;
+let cars = [];
+let P = null;                               // the walker (see motion.js)
 
 // "You are here" marker for the outside view
 const marker = new THREE.Mesh(
@@ -45,7 +49,23 @@ const marker = new THREE.Mesh(
 );
 scene.add(marker);
 
-const player = { theta: -Math.PI / 2, z: 0, yaw: -30 * DEG, pitch: 14 * DEG };
+// Where a push-off will carry you (shown in near-weightlessness), and where it ends
+const AIM_N = 600;
+const aimLine = new THREE.Line(
+  new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(AIM_N * 3), 3)),
+  new THREE.LineBasicMaterial({ color: 0xffa040, stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp }),
+);
+aimLine.frustumCulled = false;
+aimLine.visible = false;
+scene.add(aimLine);
+const aimEnd = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 6), marker.material);
+aimEnd.visible = false;
+scene.add(aimEnd);
+
+// The camera's orientation in the station frame. On a floor it turns with you
+// as you walk round the ring and is kept level; in flight it holds still
+// against the stars, so the station turns round you.
+const qCam = new THREE.Quaternion();
 const outside = { yaw: 35 * DEG, pitch: 30 * DEG, zoom: 1 };
 let spin = 0;
 let earthSpin = 0;
@@ -59,17 +79,23 @@ function relayout() {
 function rebuild() {
   layout = computeLayout(params);
   applyLayout(uniforms, layout);
-  if (stationGroup) { scene.remove(stationGroup); disposeGroup(stationGroup); }
+  if (stationGroup) { scene.remove(stationGroup); glassScene.remove(stationGroup.userData.glass); disposeGroup(stationGroup); disposeGroup(stationGroup.userData.glass); }
   stationGroup = buildStation(layout, uniforms, textures, params.quality);
   sky.setQuality(params.quality);
   const r = maxRatio();
   if (pixelRatio > r) { pixelRatio = r; resize(); }
   scene.add(stationGroup);
-  player.z = Math.max(-layout.HW + 0.4, Math.min(layout.HW - 0.4, player.z));
+  glassScene.add(stationGroup.userData.glass);
+  cars = makeCars(layout);
+  // a new station: stand on its deck where you were (or, at the start, midway
+  // between two spokes, where the skylight is open overhead)
+  const theta = P ? Math.atan2(P.e[1], P.e[0]) : -Math.PI / 2 + (layout.spokeN ? Math.PI / layout.spokeN : 0);
+  const z = P && P.surf.type === 'floor' ? P.e[2] : 0;
+  if (!P) P = makePlayer(layout, theta, z);
+  else placeOnFloor(layout, P, theta, Math.max(-layout.HW + 0.4, Math.min(layout.HW - 0.4, z)));
+  placeCars(layout, stationGroup, cars);
 }
 rebuild();
-// start midway between two spokes, where the skylight is open overhead
-if (layout.spokeN) player.theta = -Math.PI / 2 + Math.PI / layout.spokeN;
 
 // --- UI -------------------------------------------------------------------
 const panelBody = document.getElementById('panel-body');
@@ -116,6 +142,13 @@ if (window.innerWidth < 600) readout.classList.add('collapsed');
 document.getElementById('readout-toggle').addEventListener('click', () => readout.classList.toggle('collapsed'));
 
 const controls = new Controls(canvas, document.getElementById('joy'), document.getElementById('knob'));
+const jumpBtn = document.getElementById('jump');
+const rideBtn = document.getElementById('ride');
+const promptEl = document.getElementById('prompt');
+for (const [b, fn] of [[jumpBtn, () => controls.pressJump()], [rideBtn, () => controls.pressUse()]]) {
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
+  b.addEventListener('click', (e) => e.preventDefault());
+}
 
 // --- Frame -----------------------------------------------------------------
 const qAtt = new THREE.Quaternion();
@@ -147,7 +180,25 @@ function orient(spinAngle, orbitRadius) {
 function elevationAt(target, spinAngle) {
   orient(spinAngle, derive(params).orbit.radius);
   const dir = target === 'sun' ? sunS : target === 'moon' ? moonS : earthS;
-  return Math.asin(-(dir.x * Math.cos(player.theta) + dir.y * Math.sin(player.theta))) / DEG;
+  const th = Math.atan2(P.e[1], P.e[0]);
+  return Math.asin(-(dir.x * Math.cos(th) + dir.y * Math.sin(th))) / DEG;
+}
+
+const vUp = () => new THREE.Vector3(...surfaceUp(P));
+/** Point the camera along `dir` (station frame), level with the local floor. */
+function lookAlong(dir) {
+  const up = vUp();
+  const eye = new THREE.Vector3(...P.e);
+  const m = new THREE.Matrix4().lookAt(eye, eye.clone().add(dir), Math.abs(dir.clone().normalize().dot(up)) > 0.999 ? new THREE.Vector3(0, 0, 1) : up);
+  qCam.setFromRotationMatrix(m);
+}
+/** Look `yawDeg` round from spinward (toward +z positive) and `pitchDeg` up, relative to the local floor. */
+function setView(yawDeg, pitchDeg) {
+  const th = Math.atan2(P.e[1], P.e[0]);
+  const t = new THREE.Vector3(-Math.sin(th), Math.cos(th), 0), up = vUp();
+  const y = yawDeg * DEG, pch = pitchDeg * DEG;
+  const fH = t.multiplyScalar(Math.cos(y)).addScaledVector(Z, Math.sin(y));
+  lookAlong(fH.multiplyScalar(Math.cos(pch)).addScaledVector(up, Math.sin(pch)));
 }
 
 let pendingAim = null;
@@ -157,12 +208,7 @@ function aim(target) {
   pendingAim = target;
 }
 function applyAim(target) {
-  const dir = target === 'sun' ? sunS : target === 'moon' ? moonS : earthS;
-  const c = Math.cos(player.theta), s = Math.sin(player.theta);
-  const upDot = -(dir.x * c + dir.y * s);
-  const tDot = -dir.x * s + dir.y * c;
-  player.pitch = Math.asin(Math.max(-1, Math.min(1, upDot)));
-  player.yaw = Math.atan2(dir.z, tDot);
+  lookAlong((target === 'sun' ? sunS : target === 'moon' ? moonS : earthS).clone());
 }
 
 function resize() {
@@ -208,43 +254,71 @@ function frame(now) {
 
   if (pendingAim) { applyAim(pendingAim); pendingAim = null; }
 
-  // Walk and look
+  // Walk, look, jump, ride: the walker moves in the station's rotating frame at
+  // the real spin rate (the time-rate slider is for the sky; you stay real-time)
   const look = controls.takeLook();
   const it = controls.intent();
   const L = layout;
-  const rHat = v1.set(Math.cos(player.theta), Math.sin(player.theta), 0);
-  const up = v2.copy(rHat).negate();
-  const tHat = v3.set(-Math.sin(player.theta), Math.cos(player.theta), 0);
-  if (mode === 'inside') {
-    player.yaw -= look.dx * 0.0042;
-    player.pitch = Math.max(-89 * DEG, Math.min(89 * DEG, player.pitch - look.dy * 0.0042));
+  const om = d.omega;
+  const jumpNow = controls.takeJump(), useNow = controls.takeUse();
+  const fwd = v1.set(0, 0, -1).applyQuaternion(qCam);
+  const camUp = v2.set(0, 1, 0).applyQuaternion(qCam);
+  const right = v3.crossVectors(fwd, camUp).normalize();
+  const sUp = vUp();
+  const firm = !P.air && P.felt.g > 0.15 && P.surf.type !== 'cap';
+  const walk = [0, 0, 0];
+  const inside = mode === 'inside';
+  if (inside) {
+    // look: on firm ground yaw turns about the local up and pitch stops short of straight up/down
+    const yawAxis = firm ? sUp : camUp;
+    qCam.premultiply(qTmp.setFromAxisAngle(yawAxis, -look.dx * 0.0042));
+    fwd.set(0, 0, -1).applyQuaternion(qCam);
+    right.crossVectors(fwd, camUp.set(0, 1, 0).applyQuaternion(qCam)).normalize();
+    let dp = -look.dy * 0.0042;
+    if (firm) {
+      const pitch = Math.asin(Math.max(-1, Math.min(1, fwd.dot(sUp))));
+      dp = Math.max(-89 * DEG, Math.min(89 * DEG, pitch + dp)) - pitch;
+    }
+    qCam.premultiply(qTmp.setFromAxisAngle(right, dp));
+    // walk along the surface toward where you look
+    fwd.set(0, 0, -1).applyQuaternion(qCam);
+    camUp.set(0, 1, 0).applyQuaternion(qCam);
+    const fH = fwd.clone().addScaledVector(sUp, -fwd.dot(sUp));
+    if (fH.lengthSq() < 1e-4) fH.copy(camUp).addScaledVector(sUp, -camUp.dot(sUp)).multiplyScalar(-Math.sign(fwd.dot(sUp)));
+    fH.normalize();
+    const rH = new THREE.Vector3().crossVectors(fH, sUp);
     const speed = params.walk * (it.run ? 4 : 1);
-    // horizontal forward and right in (tangent, axial) components
-    const fT = Math.cos(player.yaw), fZ = Math.sin(player.yaw);
-    // right = forward × up; with up = -r̂ that is fT·ẑ - fZ·t̂
-    const rT = -fZ, rZ = fT;
-    const mT = (it.f * fT + it.r * rT) * speed * dt;
-    const mZ = (it.f * fZ + it.r * rZ) * speed * dt;
-    player.theta = (player.theta + mT / L.R) % TAU;
-    player.z = Math.max(-L.HW + 0.4, Math.min(L.HW - 0.4, player.z + mZ));
+    for (let i = 0; i < 3; i++) walk[i] = (fH.getComponent(i) * it.f + rH.getComponent(i) * it.r) * speed;
   } else {
     outside.yaw -= look.dx * 0.005;
     outside.pitch = Math.max(-89 * DEG, Math.min(89 * DEG, outside.pitch + look.dy * 0.005));
     outside.zoom *= Math.exp(-it.f * dt * 1.2 + controls.takeWheel() * 0.1);
     outside.zoom = Math.max(0.15, Math.min(6, outside.zoom));
   }
-  rHat.set(Math.cos(player.theta), Math.sin(player.theta), 0);
-  up.copy(rHat).negate();
-  tHat.set(-Math.sin(player.theta), Math.cos(player.theta), 0);
-  const head = v4.copy(rHat).multiplyScalar(L.R - EYE).addScaledVector(Z, player.z);
+  const ang0 = Math.atan2(P.e[1], P.e[0]);
+  stepCars(L, cars, dt);
+  stepPlayer(L, cars, P, om, {
+    walk,
+    jump: inside && jumpNow ? [fwd.x, fwd.y, fwd.z] : null,
+    ride: inside && useNow,
+    run: it.run,
+  }, dt);
+  callCars(L, cars, P);
+  placeCars(L, stationGroup, cars);
+  // turn the view with you round the ring, or hold it still against the stars in flight
+  let dAng = Math.atan2(P.e[1], P.e[0]) - ang0;
+  dAng = ((dAng + Math.PI) % TAU + TAU) % TAU - Math.PI;
+  if (P.air) qCam.premultiply(qTmp.setFromAxisAngle(Z, -om * dt));
+  else if (P.surf.type !== 'cap') qCam.premultiply(qTmp.setFromAxisAngle(Z, dAng));
+  // stand up straight: roll the view level with the floor, quickly where gravity is firm, slowly near zero g
+  if (!P.air) level(vUp(), 6 * Math.max(0.1, Math.min(1, P.felt.g / 0.25)), dt);
+  qCam.normalize();
 
+  const head = v4.set(...P.e);
   camera.fov = params.fov;
-  if (mode === 'inside') {
-    const fH = new THREE.Vector3().copy(tHat).multiplyScalar(Math.cos(player.yaw)).addScaledVector(Z, Math.sin(player.yaw));
-    const fwd = fH.multiplyScalar(Math.cos(player.pitch)).addScaledVector(up, Math.sin(player.pitch));
+  if (inside) {
     camera.position.copy(head);
-    camera.up.copy(up);
-    camera.lookAt(head.x + fwd.x, head.y + fwd.y, head.z + fwd.z);
+    camera.quaternion.copy(qCam);
     camera.near = 0.05;
     camera.far = Math.max(2000, params.diameter * 1.6);
     marker.visible = false;
@@ -264,6 +338,8 @@ function frame(now) {
     marker.position.copy(head);
     marker.scale.setScalar(Math.max(0.6, dist * 0.006));
   }
+  updateAim(inside, om, fwd);
+  updateHud(inside);
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
 
@@ -273,7 +349,10 @@ function frame(now) {
   uniforms.uMoonDir.value.copy(moonS);
   uniforms.uMoonCol.value.set(0.92, 0.94, 1.0).multiplyScalar(SUN_I * moonlightRatio(params.moonSize));
   uniforms.uCabin.value = (params.cabin / 100) * 0.6;
+  renderer.getDrawingBufferSize(bufferSize);
+  uniforms.uPxAngle.value = (2 * Math.tan((camera.fov * DEG) / 2)) / Math.max(1, bufferSize.y);
   // Rough bounce light from sun coming in through the glass near you
+  const up = vUp();
   const inCeil = Math.max(0, sunS.dot(up)) * L.glassArea.ceil;
   const inSide = Math.abs(sunS.z) * L.glassArea.side * (L.H / (2 * L.HW));
   uniforms.uBounce.value = Math.min(1, inCeil + inSide) * SUN_I * 0.08;
@@ -296,11 +375,13 @@ function frame(now) {
   renderer.render(scene, camera);
   renderer.clearDepth();
   renderer.render(sky.scene, sky.camera);
+  renderer.render(glassScene, camera);
   if (hdr) post.end(0.045);
   if (!booted) { booted = true; document.getElementById('loading').classList.add('done'); }
 
   if (now - readoutT > 250) {
-    document.getElementById('readout-body').innerHTML = readoutHTML(d, params, live);
+    live.you = youNow();
+    document.getElementById('readout-body').innerHTML = readoutHTML(d, params, live, layout);
     readoutTitle.textContent = `Ring Station · ${d.rpm.toFixed(2)} rpm · ${params.gravity.toFixed(2)} g`;
     readoutT = now;
   }
@@ -313,6 +394,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 // Open on a moment with sunlight streaming in through the skylight
+setView(-30, 14);
 spin = (((elevationAtHighest('sun') - 0.6) % TAU) + TAU) % TAU;
 requestAnimationFrame(frame);
 
@@ -322,9 +404,100 @@ function elevationAtHighest(target) {
   return best;
 }
 
+/** Roll the camera about its forward axis toward level with `up`, at `rate` per second. */
+function level(up, rate, dt) {
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(qCam);
+  const cu = new THREE.Vector3(0, 1, 0).applyQuaternion(qCam);
+  const r = new THREE.Vector3().crossVectors(f, up);
+  if (r.lengthSq() < 0.0025) return;
+  const want = r.normalize().cross(f).normalize();
+  const angle = Math.atan2(new THREE.Vector3().crossVectors(cu, want).dot(f), cu.dot(want));
+  qCam.premultiply(qTmp.setFromAxisAngle(f, angle * Math.min(1, rate * dt)));
+}
+
+let aimT = 0;
+/** In near-weightlessness, show where a push-off toward the view would carry you. */
+function updateAim(inside, om, fwd) {
+  const show = inside && !P.air && P.felt.g < 0.1;
+  aimLine.visible = aimEnd.visible = show;
+  if (!show || performance.now() - aimT < 80) return;
+  aimT = performance.now();
+  const path = predictPath(layout, cars, P, om, [fwd.x, fwd.y, fwd.z], 60, 0.1);
+  const pos = aimLine.geometry.attributes.position;
+  const n = Math.min(AIM_N, path.pts.length);
+  for (let i = 0; i < n; i++) pos.setXYZ(i, ...path.pts[i]);
+  pos.needsUpdate = true;
+  aimLine.geometry.setDrawRange(1, Math.max(0, n - 1));
+  aimEnd.position.set(...path.pts[n - 1]);
+  aimEnd.visible = path.landed;
+}
+
+const touch = matchMedia('(pointer: coarse)').matches;
+/** Buttons and the hint line for where you are. */
+function updateHud(inside) {
+  const s = P.surf;
+  const car = s.type === 'car' && !P.air ? cars[s.k] : null;
+  rideBtn.hidden = !(inside && car && car.v === 0);
+  if (car) rideBtn.textContent = car.d > layout.liftTravel / 2 ? 'Ride down ▼' : 'Ride up ▲';
+  jumpBtn.hidden = !inside;
+  jumpBtn.textContent = !P.air && P.felt.g < 0.1 ? 'Push off' : 'Jump';
+  const r = Math.hypot(P.e[0], P.e[1]);
+  let text = '';
+  const k = (key) => (touch ? '' : ` (${key})`);
+  if (!inside) text = '';
+  else if (car && car.v !== 0) text = `Lift ${s.k + 1}: ${Math.abs(car.v).toFixed(1)} m/s ${car.v > 0 ? 'up' : 'down'}${touch ? '' : ' · hold Shift for express'}`;
+  else if (car && carAtBottom(car)) text = `A glass lift to the hub · Ride ▲${k('E')} to go up`;
+  else if (car && carAtTop(layout, car)) text = `At the hub, nearly weightless · look up and Push off${k('Space')}: the orange line is your path`;
+  else if (P.air && r < layout.hubR) text = 'Floating: you hold still against the stars while the hub turns round you';
+  else if (!P.air && P.felt.g < 0.1) text = `Push off${k('Space')} where you look: the orange line is your path · land in a lift to ride down`;
+  promptEl.textContent = text;
+  promptEl.hidden = !text;
+}
+
+/** What the readout says about you. */
+function youNow() {
+  const s = P.surf;
+  const r = Math.hypot(P.e[0], P.e[1]);
+  let where;
+  if (P.air) where = r < layout.hubR ? 'floating in the hub' : 'in the air';
+  else if (s.type === 'car') where = `in lift ${s.k + 1}` + (cars[s.k].v ? `, ${Math.abs(cars[s.k].v).toFixed(1)} m/s ${cars[s.k].v > 0 ? 'up' : 'down'}` : carAtTop(layout, cars[s.k]) ? ', at the hub' : ', at the deck');
+  else where = { floor: 'on the deck', roof: 'on a roof', hub: 'on the hub wall', cap: "on the hub's end wall" }[s.type];
+  return { where, felt: P.felt, air: P.air, jump: P.lastJump, car: s.type === 'car' && !P.air ? cars[s.k] : null };
+}
+
+/** Put the walker somewhere for testing: 'town' (in a town, facing its lift), 'lift' (in a car at the deck),
+ *  'ride' (half way up), 'hub' (in a car at the hub, looking up), 'float' (pushed off into the hub). */
+function goTo(where) {
+  const L = layout;
+  if (!L.spokeN) return;
+  for (const c of cars) { c.d = c.dest = 0; c.v = 0; }
+  const c0 = cars[0];
+  const om = derive(params).omega;
+  if (where === 'town') { placeOnFloor(L, P, (L.zoneHalf * 0.85) / L.R, 3); setView(180, 6); }
+  else if (where === 'lift') { placeOnFloor(L, P, 0, 0); P.surf = { type: 'car', k: 0 }; setView(0, 25); }
+  else {
+    const top = where === 'hub' || where === 'float';
+    c0.d = c0.dest = top ? L.liftTravel : L.liftTravel / 2;
+    if (where === 'ride') { c0.dest = L.liftTravel; c0.v = 10; }
+    if (top) for (const c of cars) c.d = c.dest = L.liftTravel;
+    P.e = [L.R - c0.d - EYE, 0, 0]; P.v = [0, 0, 0]; P.air = false; P.surf = { type: 'car', k: 0 };
+    setView(0, where === 'ride' ? -40 : 75);
+    if (where === 'float') {
+      stepPlayer(L, cars, P, om, { walk: [0, 0, 0], jump: [-0.94, 0.34, 0] }, 1 / 60);
+      for (let i = 0; i < 150; i++) stepPlayer(L, cars, P, om, { walk: [0, 0, 0] }, 1 / 60);
+      lookAlong(new THREE.Vector3(-1, 0.3, 0.1));
+    }
+  }
+  placeCars(L, stationGroup, cars);
+}
+
 // Console handle for testing and poking at things
 window.station = {
-  params, player, outside, PARAMS,
+  params, outside, PARAMS,
+  get player() { return P; },
+  get cars() { return cars; },
+  look: setView,
+  goTo,
   get layout() { return layout; },
   set(key, v) { params[key] = v; panel.set(key, v); if (BY_KEY[key]?.rebuild) rebuild(); else if (BY_KEY[key]?.relayout) relayout(); },
   setMode,

@@ -8,21 +8,22 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Ring Station</title>
-  <link rel="stylesheet" href="css/style.css?v=0.3.2">
+  <link rel="stylesheet" href="css/style.css?v=0.4.0">
   <script type="importmap">{
   "imports": {
     "three": "./vendor/three.module.min.js",
-    "./src/main.js": "./src/main.js?v=0.3.2",
-    "./src/params.js": "./src/params.js?v=0.3.2",
-    "./src/physics.js": "./src/physics.js?v=0.3.2",
-    "./src/station.js": "./src/station.js?v=0.3.2",
-    "./src/stationShader.js": "./src/stationShader.js?v=0.3.2",
-    "./src/sky.js": "./src/sky.js?v=0.3.2",
-    "./src/controls.js": "./src/controls.js?v=0.3.2",
-    "./src/ui.js": "./src/ui.js?v=0.3.2",
-    "./src/textures.js": "./src/textures.js?v=0.3.2",
-    "./src/post.js": "./src/post.js?v=0.3.2",
-    "./src/layout.js": "./src/layout.js?v=0.3.2"
+    "./src/main.js": "./src/main.js?v=0.4.0",
+    "./src/params.js": "./src/params.js?v=0.4.0",
+    "./src/physics.js": "./src/physics.js?v=0.4.0",
+    "./src/station.js": "./src/station.js?v=0.4.0",
+    "./src/stationShader.js": "./src/stationShader.js?v=0.4.0",
+    "./src/sky.js": "./src/sky.js?v=0.4.0",
+    "./src/controls.js": "./src/controls.js?v=0.4.0",
+    "./src/ui.js": "./src/ui.js?v=0.4.0",
+    "./src/textures.js": "./src/textures.js?v=0.4.0",
+    "./src/post.js": "./src/post.js?v=0.4.0",
+    "./src/layout.js": "./src/layout.js?v=0.4.0",
+    "./src/motion.js": "./src/motion.js?v=0.4.0"
   }
   }</script>
 </head>
@@ -57,7 +58,13 @@
     </footer>
   </aside>
 
-  <div id="help">Left thumb or WASD to walk (Shift: 4× faster) · right thumb or drag to look</div>
+  <div id="act">
+    <button id="ride" hidden>Ride up ▲</button>
+    <button id="jump">Jump</button>
+  </div>
+  <div id="prompt" hidden></div>
+
+  <div id="help">Left thumb or WASD to walk (Shift: 4× faster) · right thumb or drag to look · Space: jump · E: ride a lift</div>
   <div id="joy"><div id="knob"></div></div>
 
   <script type="module" src="./src/main.js"></script>

@@ -41,9 +41,12 @@ export function computeLayout(p) {
   const rc = R - H;
 
   // Ceiling: one skylight running all the way round the ring over the middle of
-  // the deck, framed every ~6 m (where the ribs are), broken only where a spoke
-  // meets the ceiling. The slider is the share of ceiling area that is glass.
-  const ceilN = Math.max(4, Math.round((TAU * rc) / 6));
+  // the deck, framed every ~15 m (where the ribs are), closed over each town
+  // round a spoke. The slider is the share of ceiling area that is glass. Bays
+  // and glazing bars are widely spaced so that from outside they don't beat
+  // against the pixel grid (moiré).
+  const bay = clampN(H * 0.75, 6, 15);
+  const ceilN = Math.max(4, Math.round((TAU * rc) / bay));
   const ceilFill = p.ceilGlass > 0 ? 0.95 : 0;
   const ceilHalfZ = ceilFill ? Math.max(0, Math.min(HW - 0.8, (HW * p.ceilGlass) / 100 / ceilFill)) : 0;
   const zShare = HW > 0 ? ceilHalfZ / HW : 0;
@@ -61,22 +64,37 @@ export function computeLayout(p) {
   const ribD = clampN(H * 0.05, 0.15, 0.6);
   const ribW = clampN(H * 0.03, 0.15, 0.5);
 
-  // Hub and spokes
-  const hubR = clampN(R * 0.1, 1.5, 80);
-  const spokeR = clampN(R * 0.018, 0.8, 14);
-  const hasSpokes = rc > hubR + 2;
-  const spokeN = hasSpokes ? clampN(Math.round((TAU * R) / 160), 3, 12) : 0;
+  // Hub: small, so its floor is nearly weightless (g × hubR / R). Spokes are
+  // square glass lift shafts from the floor up to the hub, one car in each.
+  const hubR = clampN(R * 0.03, 3, 30);
   const hubHalfL = HW * 1.15 + hubR * 0.4;
+  const carHalf = 1.5;                              // the car is 3 m square
+  const carH = clampN(H - 0.4, 2.2, 3);
+  const shaftHalf = carHalf + 0.4;
+  const hasSpokes = rc > hubR + carH + 2 && HW > shaftHalf + 1;
+  const spokeN = hasSpokes ? clampN(Math.round((TAU * R) / 160), 3, 12) : 0;
+  const liftTravel = hasSpokes ? R - hubR - carH : 0;     // car floor: R at the bottom, hubR + carH at the top
+  const spokeR = shaftHalf;                         // (kept for the shader's spoke tests)
+
+  // Towns: round each lift, offices and shops on either side of a boulevard,
+  // a plaza at the lift; the parks with the skylight lie between the towns.
+  const spacing = spokeN ? (TAU * R) / spokeN : 0;
+  const town = spokeN > 0 && HW >= 10 && H >= 4.5;
+  const zoneHalf = !spokeN ? 0 : town ? clampN(spacing * 0.18, 25, 120) : shaftHalf + 4;
+  const zoneAng = zoneHalf / R;
+  const buildings = town ? layoutBuildings(R, H, HW, zoneHalf, shaftHalf) : [];
+  const streetHW = town ? clampN(HW * 0.16, 4, 10) : 0;
+  const inZone = (ang) => spokeN > 0 && Math.abs(spokeOffset(ang, spokeN)) < zoneAng;
 
   // The deck: path, flower beds either side, lawn, steel strip by the walls
   const pathHW = Math.min(2.0, HW * 0.3);
   const bedW = HW >= 6 ? Math.min(1.2, HW * 0.1) : 0;
   const edgeIn = HW - Math.min(2.0, HW * 0.2);
 
-  // Lamps every other rib bay, alternating sides, with a bench opposite each
+  // Lamps every ~12 m, alternating sides, with a bench opposite each (none in the towns)
   let lampN = 0, lampZ = 0, lampH = 0;
   if (bedW >= 0.8 && H >= 3.5) {
-    lampN = Math.max(2, 2 * Math.floor(ribN / 4));
+    lampN = Math.max(2, 2 * Math.floor((TAU * R) / 24));       // one every ~12 m
     lampZ = pathHW + bedW * 0.5;
     lampH = Math.min(3.6, H - 0.6);
   }
@@ -113,11 +131,17 @@ export function computeLayout(p) {
         const angle = (k + off + (rand() - 0.5) * 0.5) * cell;
         const z = zBase + (rand() - 0.5) * Math.min(1.2, rowGap * 0.2);
         const trunkR = clampN(size * 0.1, 0.08, 0.5);
-        trees.push({ row, k, angle, z, rx, ry, hc, species: sp, trunkH: hc, trunkR, seed: rand() });
+        const seed = rand();
+        // none in the towns: a vanishing crown (kept so the shader's grid of trees stays regular)
+        if (spokeN > 0 && Math.abs(spokeOffset(angle, spokeN)) * R < zoneHalf + rx + 1) {
+          trees.push({ row, k, angle, z, rx: 1e-3, ry: 1e-3, hc, species: sp, trunkH: 0, trunkR: 1e-3, seed, gone: true });
+          continue;
+        }
+        trees.push({ row, k, angle, z, rx, ry, hc, species: sp, trunkH: hc, trunkR, seed });
         hSum += hc;
       }
     }
-    crownH = hSum / trees.length;
+    crownH = hSum / Math.max(1, trees.filter((t) => !t.gone).length);
   }
 
   return {
@@ -126,10 +150,77 @@ export function computeLayout(p) {
     sideN, sideFill, sideLo, sideHi,
     ribN, ribD, ribW,
     hubR, spokeR, spokeN, hubHalfL,
+    carHalf, carH, shaftHalf, liftTravel,
+    zoneHalf, zoneAng, town, streetHW, buildings,
     pathHW, bedW, edgeIn,
     lampN, lampZ, lampH,
     treeN, treeRows, crownH, trees,
+    inZone,
     glassArea: { ceil: ceilFill * zShare, side: sideFill * hShare },
   };
 }
 
+
+/** Angle (radians, −π/N..π/N) from the nearest spoke, for N spokes at k·2π/N. */
+export function spokeOffset(ang, n) {
+  const sp = TAU / n;
+  const a = ((ang % TAU) + TAU) % TAU;
+  return a - Math.round(a / sp) * sp;
+}
+
+/** Index of the nearest spoke. */
+export function spokeIndex(ang, n) {
+  const sp = TAU / n;
+  const a = ((ang % TAU) + TAU) % TAU;
+  return Math.round(a / sp) % n;
+}
+
+export const MAX_BUILDINGS = 16;
+
+/**
+ * The buildings of one town (every town is the same, mirrored round its lift).
+ * Each is a straight box standing on the floor: s is its centre's arc length
+ * from the spoke (at the floor), z its axial centre, hs and hz its half sizes
+ * along the ring and across it, h its height, sink how far its base goes below
+ * the curved floor at its ends. type 0: shops (a mall), 1: offices, 2: shops
+ * under offices.
+ */
+function layoutBuildings(R, H, HW, zoneHalf, shaftHalf) {
+  const r = rng(31);
+  const streetHW = clampN(HW * 0.16, 4, 10);
+  const lane = Math.min(4, HW * 0.08);
+  const plaza = Math.min(zoneHalf * 0.3, shaftHalf + 22);
+  const alley = 5;
+  const zIn = streetHW, zOut = HW - lane;
+  const depth = zOut - zIn;
+  const rows = depth > 30 ? 2 : 1;
+  const rowD = (depth - (rows - 1) * alley) / rows;
+  const len = zoneHalf - plaza;
+  const n = clampN(Math.round((len + alley) / (28 + alley)), 1, 2);
+  const bLen = (len - (n - 1) * alley) / n;
+  const storey = 3.8;
+  const maxH = H - 1.5;
+  const out = [];
+  if (bLen < 6 || rowD < 5) return out;
+  for (const sz of [1, -1]) {
+    for (let row = 0; row < rows; row++) {
+      for (let i = 0; i < n; i++) {
+        const z0 = zIn + row * (rowD + alley);
+        const s0 = plaza + i * (bLen + alley);
+        const hs = bLen / 2, hz = rowD / 2;
+        const type = rows === 2 ? (row === 0 ? 0 : 1) : 2;
+        // shops: two storeys (a tall ground floor); offices as high as fits, varied
+        const floors = Math.max(1, Math.floor((maxH - 1.2) / storey));
+        let h = type === 0 ? Math.min(maxH, 5 + storey) : Math.min(maxH, 5 + storey * Math.max(0, floors - (r() < 0.4 ? 1 : 0) - 1) + 0.8);
+        h = Math.max(Math.min(maxH, 3.2), h);
+        const seed = r();
+        for (const ss of [1, -1]) {
+          const s = ss * (s0 + hs);
+          const sink = (hs * hs) / (2 * R) + 0.1;
+          out.push({ s, z: sz * (z0 + hz), hs, hz, h, type, seed: ss > 0 ? seed : (seed * 7.31) % 1, sink });
+        }
+      }
+    }
+  }
+  return out.slice(0, MAX_BUILDINGS);
+}

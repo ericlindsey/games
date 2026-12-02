@@ -26,8 +26,13 @@ export const VIEWS = [
   { name: 'moon', hash: '#warp=0', eval: "station.spin = station.spinForHighest('moon'); station.aim('moon')" },
   { name: 'earth', hash: '#warp=0', eval: "station.spin = station.spinForHighest('earth') - 0.35; station.aim('earth'); station.params.fov = 10" },
   { name: 'outside', hash: '#view=outside&warp=0', eval: 'station.spin = 1' },
-  { name: 'big-ring', hash: '#diameter=1800&width=120&deck=25&warp=0', eval: SUNNY + '; station.player.pitch = 0.35' },
+  { name: 'big-ring', hash: '#diameter=1800&width=120&deck=25&warp=0', eval: SUNNY + '; station.look(-30, 20)' },
   { name: 'small-ring', hash: '#diameter=40&width=10&deck=4&gravity=0.3&warp=0', eval: SUNNY },
+  { name: 'town', hash: '#warp=0', eval: "station.goTo('town'); " + SUNNY },
+  { name: 'lift', hash: '#warp=0', eval: "station.goTo('lift'); " + SUNNY },
+  { name: 'ride', hash: '#warp=0', eval: "station.goTo('ride'); " + SUNNY },
+  { name: 'hub', hash: '#warp=0', eval: "station.goTo('hub'); " + SUNNY },
+  { name: 'float', hash: '#warp=0', eval: "station.goTo('float'); " + SUNNY },
 ];
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
@@ -63,6 +68,7 @@ try {
     page.on('pageerror', (e) => errors.push(`${v.name}: ${e.message}`));
     await page.goto(base + 'index.html' + v.hash);
     await page.waitForFunction(() => window.station, null, { timeout: 120000 });
+    await page.evaluate(() => document.getElementById('panel').classList.remove('open'));   // see the view, not the sliders
     if (v.eval) await page.evaluate(v.eval);
     await page.waitForTimeout(wait);
     await page.screenshot({ path: join(out, `${v.name}.png`), timeout: 240000 });

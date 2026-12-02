@@ -8,14 +8,18 @@
 //   0 floor shell     A pavers, B grass, C deck plate, D soil
 //   1 ceiling shell   A ceiling tiles, B hull
 //   2 side walls      A wall panels, B hull
-//   3 hub and spokes  A hull
+//   3 hub (inside and out)  A hull, B wall panels
 //   4 trunks          A bark          5 foliage   A leaves
-//   6 ribs            A hull          7 bench wood A wood
+//   6 ribs, shafts    A hull          7 bench wood A wood
 //   8 dark metal      A hull          9 lamp globes
+//  10 buildings       A wall panels   (uv: metres along the facade, height; colour: type, seed, height)
+//
+// Glass (lift shafts and cars) is not part of the station pass: it is drawn
+// after the sky as a faint additive sheen, only over sky pixels (see glassMaterial).
 
 import * as THREE from 'three';
 import { stationVertex, stationFragment } from './stationShader.js';
-import { rng, SPECIES } from './layout.js';
+import { rng, SPECIES, MAX_BUILDINGS } from './layout.js';
 
 export { computeLayout } from './layout.js';
 
@@ -27,9 +31,13 @@ export function makeUniforms() {
   const u = {};
   for (const k of ['uR', 'uH', 'uHW', 'uCeilN', 'uCeilFill', 'uCeilHalfZ', 'uSideN', 'uSideFill', 'uSideLo', 'uSideHi',
     'uSpokeN', 'uSpokeR', 'uHubR', 'uHubHalfL', 'uRibN', 'uRibD', 'uTreeN', 'uTreeRows', 'uCrownH',
+    'uShaftHalf', 'uZoneAng', 'uZoneHalf', 'uStreetHW', 'uBldN',
     'uPathHW', 'uBedW', 'uLampN', 'uLampZ', 'uLampH', 'uCabin', 'uBounce']) u[k] = { value: 0 };
   for (const k of ['uSunDir', 'uSunCol', 'uMoonDir', 'uMoonCol']) u[k] = { value: new THREE.Vector3() };
+  u.uPxAngle = { value: 0.001 };     // radians per pixel (set each frame): for drawing thin far things
   u.uTreeTex = { value: null };
+  u.uBldA = { value: Array.from({ length: MAX_BUILDINGS }, () => new THREE.Vector4()) };
+  u.uBldB = { value: Array.from({ length: MAX_BUILDINGS }, () => new THREE.Vector4()) };
   return u;
 }
 
@@ -42,8 +50,13 @@ export function applyLayout(u, L) {
     uRibN: L.ribN, uRibD: L.ribD,
     uTreeN: L.treeN, uTreeRows: L.treeRows, uCrownH: L.crownH,
     uPathHW: L.pathHW, uBedW: L.bedW, uLampN: L.lampN, uLampZ: L.lampZ, uLampH: L.lampH,
+    uShaftHalf: L.shaftHalf, uZoneAng: L.zoneAng, uZoneHalf: L.zoneHalf, uStreetHW: L.streetHW, uBldN: L.buildings.length,
   };
   for (const k in set) u[k].value = set[k];
+  L.buildings.forEach((b, i) => {
+    u.uBldA.value[i].set(b.s, b.z, b.hs, b.hz);
+    u.uBldB.value[i].set(b.h, b.type, b.seed, b.sink);
+  });
   // Tree data texture: per tree two texels (see stationShader.js treeA/treeB)
   u.uTreeTex.value?.dispose();
   const w = Math.max(1, L.treeN), h = Math.max(2, L.treeRows * 2);
@@ -308,20 +321,16 @@ export function buildStation(L, shared, tex, quality) {
       () => [0, 0, -side]), wallMat));
   }
 
-  const hull = mat(3, THREE.FrontSide, [tex.hull]);
-  const hub = new THREE.CylinderGeometry(L.hubR, L.hubR, 2 * L.hubHalfL, 96, 1, false);
+  // Hub: a drum, seen from outside and from inside (where it is nearly weightless)
+  const hub = new THREE.CylinderGeometry(L.hubR, L.hubR, 2 * L.hubHalfL, Math.max(96, Math.ceil((TAU * L.hubR) / 1.2)), 1, false);
   hub.rotateX(Math.PI / 2);
-  group.add(new THREE.Mesh(hub, hull));
-  if (L.spokeN > 0) {
-    const len = rc - L.hubR + 0.2;
-    for (let k = 0; k < L.spokeN; k++) {
-      const ang = (k * TAU) / L.spokeN;
-      const g = new THREE.CylinderGeometry(L.spokeR, L.spokeR, len, 32, 1, true);
-      g.translate(0, L.hubR + len / 2 - 0.1, 0);
-      g.rotateZ(ang - Math.PI / 2);
-      group.add(new THREE.Mesh(g, hull));
-    }
-  }
+  group.add(new THREE.Mesh(hub, mat(3, THREE.DoubleSide, [tex.hull, tex.wall])));
+  const glass = new THREE.Group();
+  const cars = [];
+  if (L.spokeN > 0) buildLifts(L, group, glass, cars, mat, tex, shared);
+  group.userData.glass = glass;
+  group.userData.cars = cars;
+  if (L.buildings.length) group.add(new THREE.Mesh(buildingGeometry(L), mat(10, THREE.FrontSide, [tex.wall], { vertexColors: true })));
 
   // Ribs: a beam across under the ceiling and a post down each wall, per frame
   const box = template(new THREE.BoxGeometry(1, 1, 1));
@@ -342,6 +351,7 @@ export function buildStation(L, shared, tex, quality) {
     for (let k = 0; k < L.lampN; k++) {
       const side = k % 2 === 0 ? 1 : -1;
       const ang = (k + 0.5) * cell;
+      if (L.inZone(ang)) continue;
       const c = Math.cos(ang), s = Math.sin(ang);
       const up = new THREE.Vector3(-c, -s, 0);
       const at = (h, z) => new THREE.Vector3(R * c, R * s, z).addScaledVector(up, h);
@@ -378,6 +388,7 @@ export function buildStation(L, shared, tex, quality) {
     const cyl = template(new THREE.CylinderGeometry(0.7, 1, 1, 8, 3, true).translate(0, 0.5, 0));
     const leaves = new Merger(), bark = new Merger();
     for (const t of L.trees) {
+      if (t.gone) continue;
       const S = SPECIES[t.species];
       const r = rng(Math.floor(t.seed * 1e9));
       const tint = 0.85 + 0.3 * r();
@@ -419,12 +430,261 @@ export function buildStation(L, shared, tex, quality) {
         const sx = 0.45 + 0.5 * r(), sy = 0.35 + 0.45 * r();
         const z = side * (L.edgeIn - 0.4 - r() * 0.6);
         const col = palette[Math.floor(r() * palette.length)];
+        if (L.inZone(ang)) continue;
         addClumps(leaves, shrubs, ang, R - sy * 0.8, z, sx, sy, 3, col, r);
       }
     }
     group.add(new THREE.Mesh(leaves.build(), mat(5, THREE.DoubleSide, [tex.leaves], { vertexColors: true })));
   }
   return group;
+}
+
+/**
+ * Lift shafts (four corner posts and a square frame every ~40 m, from the
+ * deck to the hub, with doorways at the deck) and a car in each. The cars are
+ * built at angle 0 with their floor at the origin (+x is down, toward the rim)
+ * and moved by main.js each frame.
+ */
+function buildLifts(L, group, glass, cars, mat, tex, shared) {
+  const box = template(new THREE.BoxGeometry(1, 1, 1));
+  const steel = new Merger();
+  const { R, hubR, shaftHalf: S, carHalf: C, carH } = L;
+  const rc = R - L.H;
+  const post = 0.32;
+  const nFrames = Math.max(1, Math.round((rc - hubR) / 40));
+  // a beam between two points given as (radius along the spoke, across, z), at angle ang
+  const beam = (ang, a, b, w) => {
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const P = (q) => new THREE.Vector3(c * q[0] - s * q[1], s * q[0] + c * q[1], q[2]);
+    const pa = P(a), pb = P(b), d = pb.clone().sub(pa), len = d.length();
+    const m = new THREE.Matrix4().makeBasis(...basisFor(d.normalize()));
+    m.scale(new THREE.Vector3(w, len, w));
+    m.setPosition(pa.clone().add(pb).multiplyScalar(0.5));
+    steel.add(box, m);
+  };
+  const square = (ang, r, w) => {
+    const e = S - post / 2;
+    beam(ang, [r, -e, -e], [r, e, -e], w); beam(ang, [r, -e, e], [r, e, e], w);
+    beam(ang, [r, -e, -e], [r, -e, e], w); beam(ang, [r, e, -e], [r, e, e], w);
+  };
+  for (let k = 0; k < L.spokeN; k++) {
+    const ang = (k * TAU) / L.spokeN;
+    const e = S - post / 2;
+    for (const a of [-e, e]) for (const z of [-e, e]) beam(ang, [R, a, z], [hubR - 0.2, a, z], post);
+    for (let i = 0; i <= nFrames; i++) square(ang, rc - ((rc - hubR) * i) / nFrames, post * 0.9);
+    square(ang, R - carH - 0.25, post * 0.8);             // door head at the deck
+    for (const a of [-e, e]) for (const z of [-1.05, 1.05]) beam(ang, [R, a, z], [R - carH - 0.25, a, z], 0.12);   // door jambs
+    // the shaft's glass: four faces from the deck to the hub
+    const g = new THREE.BufferGeometry();
+    const P = [], N = [];
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const W = (q) => [c * q[0] - s * q[1], s * q[0] + c * q[1], q[2]];
+    const quad = (a, b, cc, d, n) => { for (const q of [a, b, cc, a, cc, d]) { P.push(...W(q)); N.push(...W(n)); } };
+    const ee = S - 0.05;
+    quad([R, -ee, -ee], [hubR, -ee, -ee], [hubR, ee, -ee], [R, ee, -ee], [0, 0, -1]);
+    quad([R, -ee, ee], [hubR, -ee, ee], [hubR, ee, ee], [R, ee, ee], [0, 0, 1]);
+    quad([R, -ee, -ee], [hubR, -ee, -ee], [hubR, -ee, ee], [R, -ee, ee], [0, -1, 0]);
+    quad([R, ee, -ee], [hubR, ee, -ee], [hubR, ee, ee], [R, ee, ee], [0, 1, 0]);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    glass.add(new THREE.Mesh(g, glassMaterial(shared)));
+  }
+  group.add(new THREE.Mesh(steel.build(), mat(6, THREE.FrontSide, [tex.hull])));
+  glass.add(spokeLines(L, shared));
+
+  // the car: floor plate, corner posts, a roof frame (open: you leave by the
+  // roof at the hub), handrails on the two closed sides
+  const frame = new Merger();
+  const at = (x, y, z, sx, sy, sz) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz));
+  frame.add(box, at(0.08, 0, 0, 0.16, 2 * C, 2 * C));
+  for (const a of [-1, 1]) for (const z of [-1, 1]) frame.add(box, at(-carH / 2, a * (C - 0.05), z * (C - 0.05), carH, 0.1, 0.1));
+  for (const a of [-1, 1]) frame.add(box, at(-carH, a * (C - 0.05), 0, 0.12, 0.1, 2 * C));
+  for (const z of [-1, 1]) frame.add(box, at(-carH, 0, z * (C - 0.05), 0.12, 2 * C, 0.1));
+  for (const z of [-1, 1]) frame.add(box, at(-1.0, 0, z * (C - 0.12), 0.06, 2 * C - 0.3, 0.06));
+  const carGeo = frame.build();
+  const carMat = mat(8, THREE.FrontSide, [tex.hull]);
+  const gp = [], gn = [];
+  const quad = (a, b, cc, d, n) => { for (const q of [a, b, cc, a, cc, d]) { gp.push(...q); gn.push(...n); } };
+  const h = -carH, c2 = C - 0.04;
+  quad([0, -c2, -c2], [h, -c2, -c2], [h, c2, -c2], [0, c2, -c2], [0, 0, -1]);
+  quad([0, -c2, c2], [h, -c2, c2], [h, c2, c2], [0, c2, c2], [0, 0, 1]);
+  quad([0, -c2, -c2], [h, -c2, -c2], [h, -c2, c2], [0, -c2, c2], [0, -1, 0]);
+  quad([0, c2, -c2], [h, c2, -c2], [h, c2, c2], [0, c2, c2], [0, 1, 0]);
+  const carGlass = new THREE.BufferGeometry();
+  carGlass.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
+  carGlass.setAttribute('normal', new THREE.Float32BufferAttribute(gn, 3));
+  const gm = glassMaterial(shared);
+  for (let k = 0; k < L.spokeN; k++) {
+    const m = new THREE.Mesh(carGeo, carMat);
+    const gl = new THREE.Mesh(carGlass, gm);
+    m.rotation.z = gl.rotation.z = (k * TAU) / L.spokeN;
+    group.add(m);
+    glass.add(gl);
+    cars.push({ mesh: m, glass: gl });
+  }
+}
+
+/**
+ * Far away a shaft is thinner than a pixel, its steel drops out (the shader
+ * discards sub-pixel beams) and it is drawn as a 1-pixel line instead, as
+ * bright as the share of the pixel it would cover: no dotted, aliased spokes.
+ */
+function spokeLines(L, shared) {
+  const P = [];
+  for (let k = 0; k < L.spokeN; k++) {
+    const a = (k * TAU) / L.spokeN, c = Math.cos(a), s = Math.sin(a);
+    P.push(L.R * c, L.R * s, 0, L.hubR * c, L.hubR * s, 0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  return new THREE.LineSegments(g, new THREE.ShaderMaterial({
+    uniforms: { uSunDir: shared.uSunDir, uSunCol: shared.uSunCol, uPxAngle: shared.uPxAngle, uWidth: { value: 2 * L.shaftHalf } },
+    vertexShader: /* glsl */ `
+      varying vec3 vPos;
+      void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vPos = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uSunDir, uSunCol; uniform float uPxAngle, uWidth;
+      varying vec3 vPos;
+      void main() {
+        float cover = uWidth / (length(cameraPosition - vPos) * uPxAngle);     // pixels the shaft spans
+        float w = cover * (1.0 - smoothstep(0.6, 1.3, cover));
+        if (w < 0.004) discard;
+        vec3 col = (uSunCol * 0.3 * (0.4 + 0.6 * abs(uSunDir.z)) + vec3(0.02)) * 0.3 * w;
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false,
+    stencilWrite: true, stencilRef: 0, stencilFunc: THREE.EqualStencilFunc,
+    stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp,
+  }));
+}
+
+/** An orthonormal basis whose y axis is `d` (for stretching a unit box along it). */
+function basisFor(d) {
+  const ref = Math.abs(d.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+  const x = new THREE.Vector3().crossVectors(d, ref).normalize();
+  const z = new THREE.Vector3().crossVectors(x, d).normalize();
+  return [x, d.clone(), z];
+}
+
+/** Place each car at its height in its shaft. */
+export function placeCars(L, group, cars) {
+  const meshes = group.userData.cars;
+  if (!meshes) return;
+  cars.forEach((c, k) => {
+    const fr = L.R - c.d;
+    const a = c.ang;
+    for (const m of [meshes[k].mesh, meshes[k].glass]) { m.position.set(fr * Math.cos(a), fr * Math.sin(a), 0); m.updateMatrixWorld(); }
+  });
+}
+
+/**
+ * Glass: a faint sheen and the sun's glint, added over whatever sky shows
+ * through it (drawn after the sky, only where the station drew nothing, with
+ * no depth test). Over station surfaces glass is simply invisible, as the
+ * windows are.
+ */
+export function glassMaterial(shared) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uSunDir: shared.uSunDir, uSunCol: shared.uSunCol },
+    vertexShader: /* glsl */ `
+      varying vec3 vPos; varying vec3 vNrm;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vPos = wp.xyz; vNrm = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uSunDir, uSunCol;
+      varying vec3 vPos; varying vec3 vNrm;
+      void main() {
+        vec3 V = normalize(cameraPosition - vPos);
+        vec3 N = normalize(vNrm);
+        if (dot(N, V) < 0.0) N = -N;
+        float nv = max(dot(N, V), 0.0);
+        float F = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
+        vec3 col = vec3(0.30, 0.42, 0.55) * (0.008 + 0.3 * F);
+        float glint = pow(max(dot(reflect(-V, N), uSunDir), 0.0), 600.0);
+        col += uSunCol * glint * F * 4.0;
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.DoubleSide,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthTest: false,
+    depthWrite: false,
+    stencilWrite: true,
+    stencilRef: 0,
+    stencilFunc: THREE.EqualStencilFunc,
+    stencilFail: THREE.KeepStencilOp,
+    stencilZFail: THREE.KeepStencilOp,
+    stencilZPass: THREE.KeepStencilOp,
+  });
+}
+
+/**
+ * Every town's buildings as straight boxes (vertical = toward the axis at
+ * their centre), sunk a little at the ends where the floor curves away.
+ * uv: metres along the facade, height above the floor. Colour: (type, or
+ * type + 10 on a roof; seed; height).
+ */
+function buildingGeometry(L) {
+  const P = [], N = [], UV = [], C = [], I = [];
+  const sp = TAU / L.spokeN;
+  for (let k = 0; k < L.spokeN; k++) {
+    for (const b of L.buildings) {
+      const ac = k * sp + b.s / L.R;
+      const r = [Math.cos(ac), Math.sin(ac), 0], t = [-r[1], r[0], 0], up = [-r[0], -r[1], 0];
+      const pt = (x, u, zz) => [(L.R - u) * r[0] + x * t[0], (L.R - u) * r[1] + x * t[1], b.z + zz];
+      const seed = (b.seed + k * 0.618034) % 1;
+      const face = (n, rt, w, corners, roof) => {
+        const o = P.length / 3;
+        for (const [x, u, zz] of corners) {
+          const p = pt(x, u, zz);
+          P.push(...p); N.push(...n);
+          const along = roof ? x : dotv([x * t[0], x * t[1], zz], rt) + w / 2;
+          UV.push(along, roof ? zz : u);
+          C.push(b.type + (roof ? 10 : 0), seed, b.h);
+        }
+        I.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      };
+      const { hs, hz, h, sink } = b;
+      const lo = -sink;
+      const cr = (n) => crossv(up, n);
+      // +t face (outward t), −t, +z, −z, roof; corners wound counter-clockwise seen from outside
+      face(t, cr(t), 2 * hz, [[hs, lo, hz], [hs, lo, -hz], [hs, h, -hz], [hs, h, hz]]);
+      face(t.map((q) => -q), cr(t.map((q) => -q)), 2 * hz, [[-hs, lo, -hz], [-hs, lo, hz], [-hs, h, hz], [-hs, h, -hz]]);
+      face([0, 0, 1], cr([0, 0, 1]), 2 * hs, [[-hs, lo, hz], [hs, lo, hz], [hs, h, hz], [-hs, h, hz]]);
+      face([0, 0, -1], cr([0, 0, -1]), 2 * hs, [[hs, lo, -hz], [-hs, lo, -hz], [-hs, h, -hz], [hs, h, -hz]]);
+      face(up, [1, 0, 0], 0, [[-hs, h, -hz], [-hs, h, hz], [hs, h, hz], [hs, h, -hz]], true);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.setIndex(I);
+  // make every face front-facing from outside, whatever order the corners went in
+  fixWinding(g);
+  return g;
+}
+
+const dotv = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const crossv = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+/** Flip any triangle whose winding disagrees with its vertex normal. */
+function fixWinding(g) {
+  const p = g.attributes.position.array, n = g.attributes.normal.array, idx = g.index.array;
+  for (let i = 0; i < idx.length; i += 3) {
+    const [a, b, c] = [idx[i], idx[i + 1], idx[i + 2]];
+    const e1 = [p[b * 3] - p[a * 3], p[b * 3 + 1] - p[a * 3 + 1], p[b * 3 + 2] - p[a * 3 + 2]];
+    const e2 = [p[c * 3] - p[a * 3], p[c * 3 + 1] - p[a * 3 + 1], p[c * 3 + 2] - p[a * 3 + 2]];
+    if (dotv(crossv(e1, e2), [n[a * 3], n[a * 3 + 1], n[a * 3 + 2]]) < 0) { idx[i + 1] = c; idx[i + 2] = b; }
+  }
 }
 
 export function disposeGroup(group) {
