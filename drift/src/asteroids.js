@@ -1,6 +1,9 @@
-// An endless asteroid field: a few hundred rocks in a cube that wraps round the
-// camera, so flying any distance at any speed you stay among them. Rocks near
-// the edge of the wrap sphere shrink to nothing, so they never pop.
+// An endless asteroid field: a few hundred rocks, each in its own cube that
+// wraps round the camera, so flying any distance at any speed you stay among
+// them. A rock's cube grows with its size (110 radii across, at least 1900 m),
+// so big rocks are seen from 1.5–3.6 km and small ones only near: each shrinks to
+// nothing as it nears the edge of its own wrap sphere, at an angular size of
+// about 1° or less, instead of popping in.
 //
 // Rock shapes are generated once (displaced icosahedra with craters, smooth
 // normals, vertex colours) and drawn instanced: big rocks finely tessellated,
@@ -82,9 +85,8 @@ function rockGeometry(detail, seed) {
 
 export class AsteroidField {
   constructor(scene, quality, seed = 11) {
-    const count = { low: 160, medium: 260, high: 360 }[quality] ?? 260;
-    this.L = 1900;                 // wrap cube edge (m)
-    this.R = this.L / 2;           // rocks fade out toward this distance
+    const nBig = { low: 50, medium: 80, high: 120 }[quality] ?? 80;
+    const count = nBig + ({ low: 144, medium: 234, high: 324 }[quality] ?? 234);
     this.count = count;
     const rnd = mulberry32(seed);
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0.0, envMapIntensity: 1.0 });
@@ -99,7 +101,7 @@ export class AsteroidField {
       { geo: rockGeometry(smallDetail - 1, 505) },
       { geo: rockGeometry(smallDetail - 2, 606) },
     ];
-    const nBig = Math.round(count * 0.1);
+    this.L = new Float32Array(count);          // each rock's wrap cube edge (m)
     this.base = new Float32Array(count * 3);
     this.drift = new Float32Array(count * 3);
     this.radius = new Float32Array(count);     // full-size collision radius
@@ -116,9 +118,10 @@ export class AsteroidField {
       const big = i < nBig;
       const k = big ? Math.floor(rnd() * 2) : 2 + Math.floor(rnd() * 4);
       const r = big ? 28 + rnd() * 60 : 2.5 * Math.pow(22 / 2.5, Math.pow(rnd(), 1.8));
+      const L = this.L[i] = Math.min(9000, Math.max(1900, r * 110));
       let x, y, z;
       do {
-        x = (rnd() - 0.5) * this.L; y = (rnd() - 0.5) * this.L; z = (rnd() - 0.5) * this.L;
+        x = (rnd() - 0.5) * L; y = (rnd() - 0.5) * L; z = (rnd() - 0.5) * L;
       } while (Math.hypot(x, y, z) < 90 + r);
       this.base.set([x, y, z], i * 3);
       const ds = rnd() * 3;
@@ -153,9 +156,9 @@ export class AsteroidField {
   }
 
   update(t, cam) {
-    const { L, R, _m, _q, _p, _s } = this;
-    const fade0 = R - 160;
+    const { _m, _q, _p, _s } = this;
     for (let i = 0; i < this.count; i++) {
+      const L = this.L[i], R = L / 2, fade0 = R * 0.8;
       let x = this.base[i * 3] + this.drift[i * 3] * t - cam.x;
       let y = this.base[i * 3 + 1] + this.drift[i * 3 + 1] * t - cam.y;
       let z = this.base[i * 3 + 2] + this.drift[i * 3 + 2] * t - cam.z;
