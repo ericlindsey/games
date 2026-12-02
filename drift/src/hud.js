@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { forwardOf } from './flight.js';
 
-const BLUE = '#8fc8ff', GREEN = '#7dffb0', CYAN = '#8ff5d8', DIM = 'rgba(143,245,216,0.55)', RED = '#ff7a52', AMBER = '#ffcf6b', WHITE = '#eaf7ff';
+const YELLOW = '#ffd760', BLUE = '#8fc8ff', GREEN = '#7dffb0', CYAN = '#8ff5d8', DIM = 'rgba(143,245,216,0.55)', RED = '#ff7a52', AMBER = '#ffcf6b', WHITE = '#eaf7ff';
 
 export class Hud {
   constructor(canvas, camera) {
@@ -179,7 +179,7 @@ export class Hud {
       const dist = t.pos.distanceTo(P.pos);
       if (this.onScreen(scr, 4)) {
         const r = Math.max(12, Math.min(150, (t.radius * focal) / Math.max(-scr.cz, 1)));
-        const c = isT ? BLUE : 'rgba(143,200,255,0.65)';
+        const c = isT && game.inRange ? RED : isT ? BLUE : 'rgba(143,200,255,0.65)';
         g.strokeStyle = c;
         g.lineWidth = isT ? 2 : 1.3;
         g.beginPath();
@@ -199,7 +199,7 @@ export class Hud {
         g.fillStyle = c;
         g.fillRect(scr.x - 16, scr.y + r + 18, (32 * t.hp) / t.maxHp, 3);
       } else {
-        this.edgeArrow(scr, isT ? BLUE : 'rgba(143,200,255,0.7)', 0.85);
+        this.edgeArrow(scr, isT && game.inRange ? RED : isT ? BLUE : 'rgba(143,200,255,0.7)', 0.85);
       }
     }
     const low = P.shields < 60;
@@ -256,7 +256,8 @@ export class Hud {
       if (this.onScreen(scr, 4)) {
         const r = Math.max(12, Math.min(80, (5 * focal) / Math.max(-scr.cz, 1)));
         if (!d.active && dist > 1500) continue;
-        const c = isT ? RED : d.active ? 'rgba(255,122,82,0.7)' : 'rgba(255,122,82,0.35)';
+        // yellow; the current target red once it's within bolt range; sleeping guards faint
+        const c = isT && game.inRange ? RED : d.active || isT ? YELLOW : 'rgba(255,215,96,0.45)';
         g.strokeStyle = c;
         g.lineWidth = isT ? 2 : 1.4;
         const k = r * 0.45;
@@ -271,12 +272,12 @@ export class Hud {
         g.fillText(`${Math.round(dist)} m`, scr.x, scr.y + r + 14);
         if (isT) {
           for (let i = 0; i < 3; i++) {
-            g.fillStyle = i < d.hp ? RED : 'rgba(255,122,82,0.25)';
+            g.fillStyle = i < d.hp ? c : 'rgba(255,215,96,0.25)';
             g.fillRect(scr.x - 13 + i * 9, scr.y - r - 9, 7, 3);
           }
         }
       } else if (d.active) {
-        this.edgeArrow(scr, isT ? RED : 'rgba(255,122,82,0.75)');   // the way to turn
+        this.edgeArrow(scr, isT ? (game.inRange ? RED : YELLOW) : 'rgba(255,215,96,0.8)');   // the way to turn
       }
     }
     // lead marker

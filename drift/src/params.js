@@ -22,6 +22,8 @@ export const PARAMS = [
   { group: 'Weapons', key: 'inherit', label: 'Shots inherit ship velocity', bool: true, def: true, flight: true,
     help: 'Physically they do. Off, a bolt flies at its muzzle speed whatever your own speed.' },
   { group: 'Weapons', key: 'boltSpeed', label: 'Bolt speed', min: 200, max: 1500, step: 50, def: 600, unit: 'm/s', flight: true },
+  { group: 'Weapons', key: 'boltRange', label: 'Bolt range', min: 300, max: 2000, step: 50, def: 900, unit: 'm', flight: true,
+    help: 'How far a bolt flies (relative to you) before it fades. The target box turns red when the target is in reach.' },
   { group: 'Weapons', key: 'fireRate', label: 'Fire rate', min: 2, max: 20, step: 1, def: 8, unit: '/s', flight: true },
   { group: 'Weapons', key: 'aimAssist', label: 'Aim assist', min: 0, max: 10, step: 0.5, def: 3, unit: '°', flight: true,
     help: 'Bolts bend toward the lead marker when it is this close to the crosshair.' },

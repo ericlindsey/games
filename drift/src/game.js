@@ -56,6 +56,7 @@ export class Game {
     this.lead = new THREE.Vector3();
     this.leadValid = false;
     this.locked = false;
+    this.inRange = false;
     this.hitMarker = 0;
     this.damageFlash = 0;
     this.shake = 0;
@@ -290,7 +291,7 @@ export class Game {
     const dir = aimPoint.clone().sub(origin).normalize();
     const vel = dir.multiplyScalar(p.boltSpeed);
     if (p.inherit) vel.add(P.vel);
-    this.playerBolts.spawn(origin, vel, 2.5);
+    this.playerBolts.spawn(origin, vel, p.boltRange / p.boltSpeed);
     this.fx.flash(origin.addScaledVector(_f, 0.5), P.vel, [0.6, 2.5, 1.8], 1.6);
     this.stats.shots++;
     this.audio.shoot();
@@ -363,14 +364,17 @@ export class Game {
     this.target = best;
     this.leadValid = false;
     this.locked = false;
+    this.inRange = false;
     if (!best || !P.alive) return;
     const rx = best.pos.x - P.pos.x, ry = best.pos.y - P.pos.y, rz = best.pos.z - P.pos.z;
     const vx = best.vel.x - (p.inherit ? P.vel.x : 0), vy = best.vel.y - (p.inherit ? P.vel.y : 0), vz = best.vel.z - (p.inherit ? P.vel.z : 0);
     const t = interceptTime(rx, ry, rz, vx, vy, vz, p.boltSpeed);
-    if (t === null || t > 3) return;
+    if (t === null || t > 4) return;
     this.lead.set(P.pos.x + rx + vx * t, P.pos.y + ry + vy * t, P.pos.z + rz + vz * t);
     this.leadValid = true;
+    // in reach: a bolt fired now gets there before it fades
+    this.inRange = t * p.boltSpeed <= p.boltRange + (best.radius ?? 0);
     _v.copy(this.lead).sub(P.pos).normalize();
-    this.locked = p.aimAssist > 0 && Math.acos(Math.min(1, _v.dot(_f))) < p.aimAssist * DEG;
+    this.locked = this.inRange && p.aimAssist > 0 && Math.acos(Math.min(1, _v.dot(_f))) < p.aimAssist * DEG;
   }
 }
