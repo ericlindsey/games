@@ -84,6 +84,8 @@ body.started #start { display: none; }
   background: rgba(8, 12, 22, 0.72); border: 1px solid var(--line); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 #start h1 { margin: 0 0 8px; font-size: 40px; font-weight: 300; letter-spacing: 0.35em; padding-left: 0.35em; }
 #start p { margin: 0 0 16px; opacity: 0.9; }
+#start p.goal { font-size: 13px; opacity: 0.8; margin-top: -6px; }
+#start p.goal b { color: var(--accent); font-weight: 600; }
 #fly { font-size: 18px; padding: 12px 46px; border-radius: 30px; border: 1px solid var(--accent); background: rgba(143, 245, 216, 0.18); cursor: pointer; }
 #fly:hover { background: rgba(143, 245, 216, 0.3); }
 #start .help { margin-top: 14px; font-size: 13px; opacity: 0.75; }

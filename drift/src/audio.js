@@ -78,6 +78,9 @@ export class Audio {
     this.zap(120, 30, 0.6, 0.25 * v, 'sine');
   }
 
+  heal() { this.zap(440, 1320, 0.35, 0.12, 'sine'); this.zap(660, 1760, 0.35, 0.06, 'triangle'); }
+  jump() { this.burst(1.4, 0.4, 300, 6000); this.zap(80, 900, 1.2, 0.2, 'sawtooth'); }
+
   thrust(level) {
     if (!this.hum || !this.ctx) return;
     const t = this.ctx.currentTime;

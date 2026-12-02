@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { forwardOf } from './flight.js';
 
-const CYAN = '#8ff5d8', DIM = 'rgba(143,245,216,0.55)', RED = '#ff7a52', AMBER = '#ffcf6b', WHITE = '#eaf7ff';
+const BLUE = '#8fc8ff', GREEN = '#7dffb0', CYAN = '#8ff5d8', DIM = 'rgba(143,245,216,0.55)', RED = '#ff7a52', AMBER = '#ffcf6b', WHITE = '#eaf7ff';
 
 export class Hud {
   constructor(canvas, camera) {
@@ -78,7 +78,20 @@ export class Hud {
       g.fillRect(0, 0, w, h);
     }
 
+    if (game.healFlash > 0) {
+      const grd = g.createRadialGradient(cx, cy, s * 0.3, cx, cy, Math.hypot(cx, cy));
+      grd.addColorStop(0, 'rgba(80,255,160,0)');
+      grd.addColorStop(1, `rgba(80,255,160,${0.35 * game.healFlash})`);
+      g.fillStyle = grd;
+      g.fillRect(0, 0, w, h);
+    }
+    if (game.jumpFlash > 0) {
+      g.fillStyle = `rgba(230,250,255,${game.jumpFlash * game.jumpFlash})`;
+      g.fillRect(0, 0, w, h);
+    }
+
     if (P.alive) {
+      this.drawStructures(game, small);
       this.drawDrones(game, small);
       this.drawVelocity(game);
       this.drawCrosshair(game, cx, cy);
@@ -150,6 +163,85 @@ export class Hud {
     }
   }
 
+  /** Targets (blue brackets), healing rings (green), the gate. */
+  drawStructures(game, small) {
+    const L = game.level;
+    if (!L) return;
+    const g = this.g, P = game.player;
+    const focal = this.camera.projectionMatrix.elements[5] * this.h / 2;
+    const scr = {};
+    g.font = `${small ? 11 : 12}px system-ui, sans-serif`;
+    g.textAlign = 'center';
+    for (const t of L.targets) {
+      if (!t.alive) continue;
+      const isT = t === game.target;
+      this.project(t.pos, scr);
+      const dist = t.pos.distanceTo(P.pos);
+      if (this.onScreen(scr, 4)) {
+        const r = Math.max(12, Math.min(150, (t.radius * focal) / Math.max(-scr.cz, 1)));
+        const c = isT ? BLUE : 'rgba(143,200,255,0.65)';
+        g.strokeStyle = c;
+        g.lineWidth = isT ? 2 : 1.3;
+        g.beginPath();
+        // diamond corners, to tell them from drones' square brackets
+        const k = Math.min(r * 0.4, 14);
+        for (const [sx, sy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+          const x = scr.x + sx * r, y = scr.y + sy * r;     // a chevron at each point of the diamond
+          g.moveTo(x - sx * k - sy * k, y - sy * k + sx * k);
+          g.lineTo(x, y);
+          g.lineTo(x - sx * k + sy * k, y - sy * k - sx * k);
+        }
+        g.stroke();
+        g.fillStyle = c;
+        g.fillText(`${t.kind} ${Math.round(dist)} m`, scr.x, scr.y + r + 14);
+        g.fillStyle = 'rgba(143,200,255,0.25)';
+        g.fillRect(scr.x - 16, scr.y + r + 18, 32, 3);
+        g.fillStyle = c;
+        g.fillRect(scr.x - 16, scr.y + r + 18, (32 * t.hp) / t.maxHp, 3);
+      } else {
+        this.edgeArrow(scr, isT ? BLUE : 'rgba(143,200,255,0.7)', 0.85);
+      }
+    }
+    const low = P.shields < 60;
+    for (const r of L.rings) {
+      this.project(r.pos, scr);
+      const dist = r.pos.distanceTo(P.pos);
+      const ready = r.ready >= 1;
+      if (this.onScreen(scr, 4)) {
+        if (dist < 60) continue;
+        g.strokeStyle = ready ? GREEN : 'rgba(125,255,176,0.25)';
+        g.fillStyle = g.strokeStyle;
+        g.lineWidth = 1.5;
+        const rr = Math.max(7, Math.min(60, (14 * focal) / Math.max(-scr.cz, 1)));
+        g.beginPath();
+        if (rr < 30) g.arc(scr.x, scr.y, rr + 4, 0, Math.PI * 2);
+        g.moveTo(scr.x - 4, scr.y); g.lineTo(scr.x + 4, scr.y);
+        g.moveTo(scr.x, scr.y - 4); g.lineTo(scr.x, scr.y + 4);
+        g.stroke();
+        if (ready) g.fillText(`${Math.round(dist)} m`, scr.x, scr.y + rr + 18);
+      } else if (ready && low) {
+        this.edgeArrow(scr, 'rgba(125,255,176,0.8)', 0.8);
+      }
+    }
+    // the gate
+    const gt = L.gate;
+    this.project(gt.pos, scr);
+    const dist = gt.pos.distanceTo(P.pos);
+    if (this.onScreen(scr, 4)) {
+      if (dist > 120) {
+        g.strokeStyle = g.fillStyle = gt.open ? GREEN : 'rgba(255,207,107,0.55)';
+        g.lineWidth = gt.open ? 2 : 1.2;
+        const rr = Math.max(10, Math.min(90, (40 * focal) / Math.max(-scr.cz, 1)));
+        g.beginPath();
+        g.arc(scr.x, scr.y, rr, 0, Math.PI * 2);
+        g.stroke();
+        g.fillText(`gate ${Math.round(dist)} m`, scr.x, scr.y + rr + 14);
+      }
+    } else if (gt.open) {
+      this.edgeArrow(scr, GREEN, 1.2);
+    }
+  }
+
   drawDrones(game, small) {
     const g = this.g, P = game.player;
     const { h } = this;
@@ -163,7 +255,8 @@ export class Hud {
       const dist = d.pos.distanceTo(P.pos);
       if (this.onScreen(scr, 4)) {
         const r = Math.max(12, Math.min(80, (5 * focal) / Math.max(-scr.cz, 1)));
-        const c = isT ? RED : 'rgba(255,122,82,0.7)';
+        if (!d.active && dist > 1500) continue;
+        const c = isT ? RED : d.active ? 'rgba(255,122,82,0.7)' : 'rgba(255,122,82,0.35)';
         g.strokeStyle = c;
         g.lineWidth = isT ? 2 : 1.4;
         const k = r * 0.45;
@@ -182,7 +275,7 @@ export class Hud {
             g.fillRect(scr.x - 13 + i * 9, scr.y - r - 9, 7, 3);
           }
         }
-      } else {
+      } else if (d.active) {
         this.edgeArrow(scr, isT ? RED : 'rgba(255,122,82,0.75)');   // the way to turn
       }
     }
@@ -238,17 +331,26 @@ export class Hud {
     const st = game.stats;
     const acc = st.shots ? Math.round((100 * st.hits) / st.shots) : 0;
     const mins = Math.floor(st.t / 60), secs = Math.floor(st.t % 60);
-    const l1 = `wave ${game.wave} · ${game.score} pts`;
+    const l1 = `sector ${game.sector} · ${game.score} pts`;
+    const tl = game.level ? game.level.targetsLeft : 0;
+    const obj = game.cleared ? 'clear: back out through the gate'
+      : `${tl} target${tl === 1 ? '' : 's'} · ${game.drones.length} drone${game.drones.length === 1 ? '' : 's'} left`;
     const l2 = `${st.kills} kills · ${st.deaths} deaths · ${acc}% hits · ${mins}:${String(secs).padStart(2, '0')}`;
     if (w < 560) {
       // narrow: under the settings button, on the right
       g.textAlign = 'right';
       const x = w - 14 - (info.safeRight || 0);
       g.fillText(l1, x, pad + 62);
-      g.fillText(l2, x, pad + 77);
+      g.fillStyle = game.cleared ? GREEN : DIM;
+      g.fillText(obj, x, pad + 77);
+      g.fillStyle = DIM;
+      g.fillText(l2, x, pad + 92);
       g.textAlign = 'center';
     } else {
-      g.fillText(l1, w / 2, by + 20);
+      g.fillText(l1 + ' · ', w / 2 - g.measureText(obj).width / 2, by + 20);
+      g.fillStyle = game.cleared ? GREEN : DIM;
+      g.fillText(obj, w / 2 + g.measureText(l1 + ' · ').width / 2, by + 20);
+      g.fillStyle = DIM;
       g.fillText(l2, w / 2, by + 35);
     }
     if (!P.alive) {

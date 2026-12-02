@@ -8,7 +8,31 @@ dogfight (fights stay close, aim is predictable), for the controls (you stop
 when you let go, velocity follows the nose), or just habit? Separate the
 pieces and feel each one, on a phone first.
 
-## v0.1 (this version)
+## v0.2 (this version)
+
+- **Sectors** instead of endless waves. Each starts at a gate; the player must
+  destroy every stationary target and drone, then fly back out through the gate
+  (it turns green) to jump to the next. Dying restarts the sector from the gate,
+  as it was (even if it was already clear), with the score it started with.
+- **Stationary targets** of three sizes: buoy (4 hits), relay (12), depot (30,
+  with a spinning habitat ring you can fly through). Sector 1 has a relay and two
+  buoys; later sectors add depots, relays and buoys, spread 250–2000 m in.
+  Fixed in the world, they show your real motion: at Newtonian speeds you see
+  them go by and fall behind, which the rocks (wrapping) and drones (matching
+  your velocity) didn't.
+- **Guards**: relays have 2, depots 3. They patrol their target and only chase
+  when you come within 650 m, or shoot it or them; they give up beyond 2.2 km.
+  **Hunters** (sector − 1, up to 4) chase from the start. "Most drones in a
+  sector" caps the total (default 10).
+- **Healing rings** (green): fly through for full shields; each then takes 20 s
+  to recharge. One near the gate, one on the way to each relay or depot.
+  Passive shield regeneration is now off by default (a slider, 0–20/s).
+- HUD: blue diamond brackets and edge arrows for targets with health bars, ring
+  markers (edge arrows when shields are under 60%), the gate (arrow when open),
+  an objective line; dormant guards are dimmed and get no edge arrows.
+- `tools/bot.mjs`: a bot pilot that plays sectors in simulated time.
+
+## v0.1
 
 - First-person flight among an endless asteroid field, a nebula sky and a ringed
   gas giant. Drones attack in waves of 2, 3, … up to a settable maximum.
@@ -48,6 +72,8 @@ hand.
   button on screen.
 - Boost (short high-thrust burst) and a strafe stick for touch (second thumb
   region?), to see whether lateral moves matter on a phone.
+- A sector timer and best times per flight model: the gate run back is where
+  drag matters most (stopping, turning round).
 - Drones with different flight models from each other (a fast Newtonian
   interceptor among arcade drones).
 - Target practice mode: no return fire, moving targets on set paths, a timer.
@@ -57,6 +83,10 @@ hand.
 
 ## Open questions
 
+- Dying in a cleared sector on the way to the gate restarts it. Harsh? Could
+  instead respawn at the gate with the sector kept clear.
+- Should the gate also need flying *out* in a particular direction? Now either
+  direction counts once the sector is clear.
 - Is the default (Arcade, 0.8/s) a good baseline, or should the default be
   something less floaty / more Newtonian?
 - Touch layout: is the throttle lever better than a hold-to-thrust button?

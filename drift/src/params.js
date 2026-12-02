@@ -30,7 +30,10 @@ export const PARAMS = [
     help: 'Off, drones always fly an arcade model (drag 1/s), whatever yours is.' },
   { group: 'Enemies', key: 'enemyThrust', label: 'Drone thrust', min: 10, max: 120, step: 5, def: 45, unit: 'm/s²', flight: true },
   { group: 'Enemies', key: 'enemyShoot', label: 'Drones shoot back', bool: true, def: true, flight: true },
-  { group: 'Enemies', key: 'maxEnemies', label: 'Most drones at once', min: 1, max: 10, step: 1, def: 6, flight: true },
+  { group: 'Enemies', key: 'maxEnemies', label: 'Most drones in a sector', min: 1, max: 16, step: 1, def: 10, flight: true,
+    help: 'Guards for the targets first, then hunters that come for you from the start. Applies from the next sector.' },
+  { group: 'Enemies', key: 'shieldRegen', label: 'Shield regeneration', min: 0, max: 20, step: 1, def: 0, unit: '/s', flight: true,
+    help: 'Shields recover this fast after 3 s without a hit. At 0, only the green rings recharge them.' },
 
   { group: 'View', key: 'fov', label: 'Field of view (short side)', min: 40, max: 90, step: 1, def: 60, unit: '°' },
   { group: 'View', key: 'invertPitch', label: 'Invert pitch (stick up = nose down)', bool: true, def: false },

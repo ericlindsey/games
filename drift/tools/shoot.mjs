@@ -27,6 +27,11 @@ export const VIEWS = [
   { name: 'drone-close', hash: '', eval: DEMO + "; { const d = drift.game.drones[0]; d.pos.set(-6, -2, -24); d.mesh.position.copy(d.pos); d.mesh.rotation.set(0.3, 2.2, 0.2); }" },
   { name: 'explosion', hash: '', eval: DEMO + '; setTimeout(() => drift.game.killDrone(drift.game.drones[0], true), 1200)', wait: 1500 },
   { name: 'panel', hash: '', eval: 'drift.start(); drift.setPanel(true)' },
+  // the stationary targets, a healing ring and the open gate
+  { name: 'relay', hash: '', eval: "drift.start(); drift.freeze(); { const t = drift.game.level.targets[0]; drift.view([t.pos.x + 50, t.pos.y + 25, t.pos.z + 90], t.pos.toArray()); }" },
+  { name: 'depot', hash: '', eval: "drift.start(); drift.sector(2); drift.freeze(); { const t = drift.game.level.targets[0]; drift.view([t.pos.x - 120, t.pos.y + 40, t.pos.z + 170], t.pos.toArray()); }" },
+  { name: 'ring', hash: '', eval: "drift.start(); drift.freeze(); { const r = drift.game.level.rings[0]; drift.view([r.pos.x + 25, r.pos.y + 8, r.pos.z + 70], r.pos.toArray()); drift.game.player.shields = 40; }" },
+  { name: 'gate-open', hash: '', eval: "drift.start(); drift.freeze(); drift.game.clearDrones(); for (const t of drift.game.level.targets) drift.game.destroyTarget(t); drift.game.cleared = true; drift.game.level.setGateOpen(true); drift.view([30, 15, -260], [0, 0, 0])", wait: 3500 },
   { name: 'phone-portrait', device: 'iPhone 13', hash: '', eval: DEMO },
   { name: 'phone-landscape', device: 'iPhone 13 landscape', hash: '', eval: DEMO },
   { name: 'phone-start', device: 'iPhone 13', hash: '', eval: '' },
