@@ -9,7 +9,7 @@ with the same model, so the fight changes with it.
 
 Play is in **sectors**. You start just inside a gate. Each sector has
 stationary targets (buoys, relays, depots) guarded by dormant drones that wake
-when you come within 650 m or disturb their target, a few hunter drones from
+when you come within 1000 m or disturb their target, a few hunter drones from
 sector 2 on, and green healing rings that recharge your shields when you fly
 through them (then recharge themselves over 20 s). Destroy every target and
 drone, then fly back out through the gate to jump to the next sector. Die and
@@ -27,6 +27,8 @@ the sector restarts from the gate, as it was, with the score it began with.
   (so it equals linear at 100 m/s) applied implicitly. Both are stable at any dt.
 - Turning: the stick sets wanted body rates; actual rates follow with time
   constant `turnLag` (rotational drag). There is no rotational momentum beyond that.
+- Bolts fly `boltRange` (relative to the shooter) then vanish; the HUD box is
+  red only for a target in reach, and aim assist only bends shots in reach.
 - Bolts can inherit the shooter's velocity (`inherit`, on by default, as
   physics says); the lead marker and aim assist account for it.
 - Shields don't regenerate by default (`shieldRegen` 0): the rings are how you heal.
@@ -46,9 +48,11 @@ the sector restarts from the gate, as it was, with the score it began with.
   ringed gas giant (shader: bands, terminator, rim light, ring shadow on the
   planet and planet shadow on the rings) and the sun (sprites).
 - **Asteroids**: generated rock shapes (displaced icosahedra with craters,
-  smooth normals, vertex colours), instanced. They live in a 1900 m cube that
-  wraps round the camera, so the field never ends; rocks shrink to nothing near
-  the wrap sphere instead of popping. Collision radii are spheres.
+  smooth normals, vertex colours), instanced. Each rock lives in its own cube
+  that wraps round the camera (110 radii across, at least 1900 m), so the field
+  never ends and big rocks are seen from farther than small ones; each shrinks
+  to nothing near its own wrap sphere (at ~1° or less) instead of popping.
+  Collision radii are spheres.
 - **Dust**: motes fixed in the world, wrapped round the camera in a 120 m cube,
   drawn as streaks along your velocity. With drag off this is the main cue to
   your motion; it can be turned off in the panel.
@@ -79,7 +83,7 @@ src/
   flight.js         the flight model and the panel's derived numbers (pure)
   game.js           player, sectors (start, clear, jump, restart), drones, bolts, hits, rocks, stats, lead/aim assist
   level.js          a sector: layout, gate, targets, healing rings, their meshes, colliders and crossing tests
-  drones.js         drone mesh and AI (hunters, and guards that patrol a target until woken)
+  drones.js         drone mesh and AI (hunters, and guards that patrol a target until woken; curved approach, jinks)
   weapons.js        bolt pools and their shader
   asteroids.js      the wrapping rock field and its collision queries
   dust.js           speed streaks
@@ -109,7 +113,9 @@ on every module there (and the stylesheet) when releasing.
   `reload: true` (quality) reloads the page.
 - Mobile first, both orientations. Touch: a floating stick anywhere on the open
   screen steers; the throttle lever on the right holds its setting (so the right
-  thumb is free for FIRE); BRAKE above FIRE (beside it on short screens). Keep
+  thumb is free for FIRE); BRAKE above FIRE, COAST above that (both beside it on
+  short screens). The lever's touch area (`#throttle-zone`) is wider and taller
+  than the lever; a touch near the knob drags it relatively. Keep
   every new control reachable by touch, and check portrait and landscape.
 - Quality (auto: medium on touch devices, high otherwise) sets pixel-ratio cap,
   sky cube size, rock count and tessellation, dust and particle counts.

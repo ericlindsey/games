@@ -8,7 +8,30 @@ dogfight (fights stay close, aim is predictable), for the controls (you stop
 when you let go, velocity follows the nose), or just habit? Separate the
 pieces and feel each one, on a phone first.
 
-## v0.2 (this version)
+## v0.3 (this version)
+
+Tweaks from the first play of 0.2:
+
+- **Bolt range** is a setting (default 900 m; it was an unstated 1500 m, but
+  past ~600 m a drone moves out of the way before a bolt arrives). The target
+  box is **red only when the target is in reach**, yellow otherwise; other
+  drones are a paler yellow (was too dim). Aim assist only acts in reach.
+- **Rocks are seen farther, by size**: each rock wraps in its own cube, 110
+  radii across (at least 1900 m), so big rocks appear 1.5–3.6 km out and every
+  rock grows in from nothing at an angular size of about 1.3° or less, instead
+  of popping in at 950 m. The cost: big rocks are spread through a much bigger
+  volume, so fewer are close. There are more of them (80 on medium, was 26) to
+  make up some of that; whether the near field now feels too empty is open.
+- **Throttle grab area**: an invisible zone round the lever, reaching past both
+  ends, takes the touch; grabbing near the knob drags it relatively (no jump),
+  so it's easy to catch at 100%. Touching elsewhere in the zone jumps there.
+- **COAST** button (key C): throttle to zero, thrusters off, you drift. BRAKE
+  still burns against your velocity.
+- **Drones**: guards wake at 1000 m (was 650), give up beyond 2.6 km. When a
+  drone starts an attack it swings wide, approaching on a curve from a random
+  side for 4–8 s; in a fight it jinks sideways, harder while you point at it.
+
+## v0.2
 
 - **Sectors** instead of endless waves. Each starts at a gate; the player must
   destroy every stationary target and drone, then fly back out through the gate
@@ -21,7 +44,8 @@ pieces and feel each one, on a phone first.
   them go by and fall behind, which the rocks (wrapping) and drones (matching
   your velocity) didn't.
 - **Guards**: relays have 2, depots 3. They patrol their target and only chase
-  when you come within 650 m, or shoot it or them; they give up beyond 2.2 km.
+  when you come within 650 m, or shoot it or them; they give up beyond 2.2 km
+  (1000 m and 2.6 km since 0.3).
   **Hunters** (sector − 1, up to 4) chase from the start. "Most drones in a
   sector" caps the total (default 10).
 - **Healing rings** (green): fly through for full shields; each then takes 20 s
