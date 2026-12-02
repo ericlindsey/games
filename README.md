@@ -5,6 +5,8 @@ A space to experiment with game design and programming.
 
 - **[Ring Station](station/)**: a first-person simulator of a spinning ring station orbiting low over the Moon. Sliders set the diameter, width, gravity, windows and orientation; sunlight through the windows sweeps round as the ring turns.
 
+- **[Drift](drift/)**: a first-person space dogfight for testing flight models. Drag along the nose and sideways, thrust, speed cap and turn inertia are sliders, with presets from Newtonian to Winged; works by touch in portrait or landscape.
+
 Each game is a static folder with no build step. To play locally:
 
 ```

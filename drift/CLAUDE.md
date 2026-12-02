@@ -1,0 +1,117 @@
+# Drift
+
+A first-person space dogfight built as a testbed for one design question: how
+much drag ("air resistance") should a space ship have? Real space has none;
+nearly every game adds some. The flight model's drag (along the nose and
+sideways separately, linear or quadratic), thrust, speed cap, turn rate and
+turn inertia are sliders, with presets from Newtonian to Winged. Drones fly
+with the same model, so the fight changes with it.
+
+**Read `PLAN.md` first** for what exists, what is rough, and the open questions.
+
+## The flight model (`src/flight.js`, pure, unit-tested)
+
+- State `{ pos, vel, quat, angVel }`; body axes forward −z, right +x, up +y.
+- Each step: thrust (forward full, any other direction ×0.6, brake = full thrust
+  against velocity, never overshooting), then drag, then the speed cap, then move.
+- Drag splits velocity into the part along the nose (`drag`) and the rest
+  (`sideDrag`). Linear decays exactly (×e^(−k·dt)); quadratic uses k·|v|/100
+  (so it equals linear at 100 m/s) applied implicitly. Both are stable at any dt.
+- Turning: the stick sets wanted body rates; actual rates follow with time
+  constant `turnLag` (rotational drag). There is no rotational momentum beyond that.
+- Bolts can inherit the shooter's velocity (`inherit`, on by default, as
+  physics says); the lead marker and aim assist account for it.
+- Drones thrust toward a wanted velocity with feed-forward against drag
+  (`dragAccel`), so they fly any model; with `enemyDrag` off they use a fixed
+  arcade model (drag 1/s).
+- Panel numbers (top speed, time to 90 %, coast half-life) come from
+  `topSpeed`, `timeTo90`, `coastHalfTime`. Keep them and the tests in step with
+  any change to the integration.
+
+## Rendering
+
+- **Sky**: a nebula, dust lanes and ~30k faint stars are rendered once at load
+  into a half-float cube map (512/1024/2048 a face by quality), used as the
+  background and, through PMREM, as environment light. Drawn live, in a group
+  that follows the camera (so at infinity): ~1400 bright stars (Points), a
+  ringed gas giant (shader: bands, terminator, rim light, ring shadow on the
+  planet and planet shadow on the rings) and the sun (sprites).
+- **Asteroids**: generated rock shapes (displaced icosahedra with craters,
+  smooth normals, vertex colours), instanced. They live in a 1900 m cube that
+  wraps round the camera, so the field never ends; rocks shrink to nothing near
+  the wrap sphere instead of popping. Collision radii are spheres.
+- **Dust**: motes fixed in the world, wrapped round the camera in a 120 m cube,
+  drawn as streaks along your velocity. With drag off this is the main cue to
+  your motion; it can be turned off in the panel.
+- **Bolts**: instanced camera-facing capsules (custom shader) stretched along
+  their motion relative to the viewer, never thinner than ~3 px.
+- **Particles**: one pooled Points object; each particle carries its source's
+  velocity plus a spread that decays, so debris keeps the wreck's momentum.
+- ACES tone mapping; no post-processing (glows are additive sprites), to stay
+  cheap on phones.
+
+## Code layout
+
+```
+index.html          canvas, HUD canvas, touch controls, panel, start screen, import map (?v= on every module)
+css/style.css
+vendor/             three.module.min.js 0.170.0 (see vendor/VERSION)
+src/
+  main.js           boot, renderer, frame loop, settings wiring, window.drift handle
+  params.js         every setting, presets, URL-hash save/load (pure)
+  flight.js         the flight model and the panel's derived numbers (pure)
+  game.js           player, drones, waves, bolts, hits, rocks, stats, lead/aim assist
+  drones.js         drone mesh and AI
+  weapons.js        bolt pools and their shader
+  asteroids.js      the wrapping rock field and its collision queries
+  dust.js           speed streaks
+  fx.js             particles: explosions, sparks, flashes
+  sky.js            baked nebula cube map, bright stars, gas giant, sun, lights
+  hud.js            2D-canvas HUD
+  input.js          touch stick, throttle lever, buttons, mouse (pointer lock), keys, gamepad
+  ui.js             settings panel built from PARAMS
+  audio.js          synthesised sounds (WebAudio)
+  noise.js          seeded RNG and Perlin noise (pure)
+  textures.js       generated glow texture
+tests/unit.test.mjs node --test tests/unit.test.mjs
+tools/shoot.mjs     screenshots of named views + console/shader error check
+```
+
+When adding a module, add it to the import map in `index.html` and bump `v`
+on every module there (and the stylesheet) when releasing.
+
+## Conventions
+
+- Static and build-free; Three.js is the only dependency. Ask before adding one.
+- Everything is generated in code: no image, model or sound files.
+- Settings live in `PARAMS` only; the panel, URL hash and defaults come from it.
+  `flight: true` marks settings that change how the fight plays: changing one
+  resets the session stats, so the numbers on screen always belong to one model.
+  `reload: true` (quality) reloads the page.
+- Mobile first, both orientations. Touch: a floating stick anywhere on the open
+  screen steers; the throttle lever on the right holds its setting (so the right
+  thumb is free for FIRE); BRAKE above FIRE (beside it on short screens). Keep
+  every new control reachable by touch, and check portrait and landscape.
+- Quality (auto: medium on touch devices, high otherwise) sets pixel-ratio cap,
+  sky cube size, rock count and tessellation, dust and particle counts.
+- Pitch convention: stick up = nose up unless `invertPitch`.
+
+## How to verify a change
+
+1. `node --test tests/unit.test.mjs` (flight model, intercepts, params).
+2. `node tools/shoot.mjs --out <dir>` and look at every picture. It fails on any
+   console error or shader compile error. Views: start, default (three drones,
+   frozen), newtonian (sliding sideways fast: dust streaks, velocity arrow),
+   firing, drone-close, explosion, panel, and phone portrait/landscape/start/panel
+   (iPhone 13). Software WebGL runs at a few frames a second, so time-based
+   things are driven with `drift.hold()` and `drift.step()`.
+3. For gameplay changes, run a bot (see `drift.step` below) for a simulated
+   minute or two under a couple of presets and check waves advance, the player
+   can die and respawn, and nothing throws.
+
+Console handle (`window.drift`): `start()`, `set(key, value)`, `params`, `game`
+(player, drones, stats, `spawnDrone`, `clearDrones`, `killDrone`), `input`
+(`setThrottle`), `setPanel(open)`, `freeze(on)` (drones and waves stop),
+`demo(n)` (n frozen drones in front), `hold(on)` (stop the clock, keep drawing),
+`step(n, intent)` (n steps of 1/60 s with e.g. `{ fire: true, yaw: 0.3, tz: 1 }`),
+`frameMs`.
