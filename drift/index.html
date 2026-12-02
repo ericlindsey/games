@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Drift</title>
+  <link rel="stylesheet" href="css/style.css?v=0.1.0">
+  <script type="importmap">{
+  "imports": {
+    "three": "./vendor/three.module.min.js",
+    "./src/main.js": "./src/main.js?v=0.1.0",
+    "./src/params.js": "./src/params.js?v=0.1.0",
+    "./src/flight.js": "./src/flight.js?v=0.1.0",
+    "./src/noise.js": "./src/noise.js?v=0.1.0",
+    "./src/textures.js": "./src/textures.js?v=0.1.0",
+    "./src/sky.js": "./src/sky.js?v=0.1.0",
+    "./src/asteroids.js": "./src/asteroids.js?v=0.1.0",
+    "./src/dust.js": "./src/dust.js?v=0.1.0",
+    "./src/fx.js": "./src/fx.js?v=0.1.0",
+    "./src/weapons.js": "./src/weapons.js?v=0.1.0",
+    "./src/drones.js": "./src/drones.js?v=0.1.0",
+    "./src/game.js": "./src/game.js?v=0.1.0",
+    "./src/input.js": "./src/input.js?v=0.1.0",
+    "./src/hud.js": "./src/hud.js?v=0.1.0",
+    "./src/audio.js": "./src/audio.js?v=0.1.0",
+    "./src/ui.js": "./src/ui.js?v=0.1.0"
+  }
+  }</script>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <canvas id="hud"></canvas>
+  <div id="safe"></div>
+  <div id="loading">Building the sky…</div>
+
+  <div id="controls">
+    <div id="throttle" title="Throttle: drag up for thrust; it stays where you leave it. Bottom: reverse.">
+      <div id="throttle-zero"></div>
+      <div id="throttle-fill"></div>
+      <div id="throttle-knob"><span id="throttle-label">0%</span></div>
+    </div>
+    <button id="b-fire" class="tb">FIRE</button>
+    <button id="b-brake" class="tb">BRAKE</button>
+  </div>
+  <button id="settings" title="Settings (Esc)" aria-label="Settings">
+    <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M3 6h11v2H3zm14 0h4v2h-4zm-3-2h2v6h-2zM3 16h4v2H3zm8 0h10v2H11zM8 14h2v6H8z"/></svg>
+  </button>
+  <div id="toast"></div>
+
+  <aside id="panel">
+    <header><span>Flight lab</span><button id="close" title="Close (Esc)">×</button></header>
+    <div id="panel-body"></div>
+    <footer>
+      <button id="copy">Copy link to these settings</button>
+      <button id="reset">Reset to defaults</button>
+      <a id="home" href="../index.html">← All games</a>
+    </footer>
+  </aside>
+
+  <div id="start">
+    <div class="card">
+      <h1>Drift</h1>
+      <p>A dogfight among the rocks, for testing one question: how much drag should a space ship have?
+        Real space has none. Nearly every game adds some. Open the settings and feel the difference.</p>
+      <button id="fly">Fly</button>
+      <div class="help touch-only">
+        <b>Steer</b> with a thumb anywhere on the open screen ·
+        <b>throttle</b> lever on the right stays where you leave it ·
+        <b>FIRE</b> and <b>BRAKE</b> buttons
+      </div>
+      <div class="help desk-only">
+        <b>Click</b> to grab the mouse, then move it to steer · <b>left button</b> or <b>Space</b> fires ·
+        <b>W/S</b> thrust · <b>A/D</b> slide · <b>R/F</b> up/down · <b>Q/E</b> roll ·
+        <b>X</b>, <b>Shift</b> or <b>right button</b> brakes · <b>Esc</b> settings
+      </div>
+      <div class="help">The <b>green ring</b> marks where you are actually going (with little drag, often not where you point); the <b>amber ◇</b> is where to aim to hit the bracketed drone.</div>
+      <a href="../index.html">← All games</a>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
