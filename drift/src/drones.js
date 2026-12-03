@@ -6,13 +6,18 @@
 // then thrusts toward it with feed-forward against drag. With no drag that is
 // itself a "flight assist", so drones cope with any setting; but their top
 // speed, like yours, is thrust ÷ drag.
+//
+// So they are not sitting ducks: when a drone starts its attack it first swings
+// wide, approaching on a curve from one side for a few seconds, and in a fight
+// it jinks (a sideways dodge that changes every second or so), harder while
+// you are pointing at it.
 import * as THREE from 'three';
 import { glowTexture } from './textures.js';
 import { stepVelocity, dragAccel, interceptTime, forwardOf, upOf } from './flight.js';
 
 export const DRONE_RADIUS = 4.2;
-export const AGGRO = 650;       // m: a guard wakes when you come this close
-const LEASH = 2200;             // m: a guard gives up and goes home beyond this
+export const AGGRO = 1000;      // m: a guard wakes when you come this close
+const LEASH = 2600;             // m: a guard gives up and goes home beyond this
 export const ARCADE = { drag: 1, sideDrag: 1, dragModel: 'linear', speedCap: 0 };
 
 let parts = null;
@@ -69,7 +74,8 @@ function buildMesh() {
 }
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3(), _f = new THREE.Vector3(), _u = new THREE.Vector3();
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _o = new THREE.Vector3();
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _o = new THREE.Vector3(), _j = new THREE.Vector3();
+const rndUnit = (v) => v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
 
 export class Drone {
   /** opts.home (a point to patrol round, making this a dormant guard), opts.group (its target's index). */
@@ -98,6 +104,19 @@ export class Drone {
     this.group = opts.group ?? -1;
     this.patrolR = opts.patrolR ?? 80;
     this.active = !this.home;
+    this.flank = new THREE.Vector3();
+    this.approachT = 0;
+    this.jink = new THREE.Vector3();
+    this.jinkT = 0;
+    if (this.active) this.wake();
+  }
+
+  /** Start an attack: approach on a curve from a random side for a few seconds. */
+  wake() {
+    this.active = true;
+    this.mode = 'attack';
+    rndUnit(this.flank);
+    this.approachT = 4 + Math.random() * 4;
   }
 
   remove(scene) {
@@ -118,11 +137,12 @@ export class Drone {
     const dir = rel.multiplyScalar(1 / Math.max(dist, 1e-3));
 
     // ---- wake (or give up) ----
-    if (!this.active && P.alive && (dist < AGGRO || g.alerted(this.group))) this.active = true;
+    if (!this.active && P.alive && (dist < AGGRO || g.alerted(this.group))) this.wake();
     else if (this.active && this.home && (dist > LEASH || !P.alive)) this.active = false;
 
     // ---- what velocity do we want, relative to the player ----
     this.modeT -= dt;
+    this.approachT -= dt;
     if (this.mode === 'attack' && dist < 60) {
       this.mode = 'break';
       this.modeT = 1.6 + Math.random();
@@ -148,6 +168,24 @@ export class Drone {
       if (_o.lengthSq() < 1e-4) _o.set(1, 0, 0).cross(dir);
       _o.normalize();
       want.copy(dir).multiplyScalar(closing).addScaledVector(_o, 45);
+      if (this.approachT > 0 && dist > this.range + 150) {
+        // swing wide: a strong sideways component, so the approach is a curve, not a line
+        _j.copy(this.flank).addScaledVector(dir, -this.flank.dot(dir));
+        if (_j.lengthSq() < 1e-3) _j.copy(_o);
+        want.addScaledVector(_j.normalize(), 80);
+      }
+    }
+    // jink: a sideways dodge, re-picked every 0.6–1.4 s; harder while the player points this way
+    if (this.active && P.alive && dist < p.boltRange * 1.2) {
+      this.jinkT -= dt;
+      if (this.jinkT <= 0) {
+        this.jinkT = 0.6 + Math.random() * 0.8;
+        rndUnit(this.jink);
+      }
+      forwardOf(P, _f);
+      const aimedAt = -_f.dot(dir) > Math.cos(8 * Math.PI / 180);   // dir points drone → player
+      _j.copy(this.jink).addScaledVector(dir, -this.jink.dot(dir));
+      want.addScaledVector(_j, aimedAt ? 60 : 25);
     }
     // keep apart from other drones
     for (const o of g.drones) {

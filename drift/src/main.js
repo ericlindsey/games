@@ -34,8 +34,8 @@ const audio = new Audio();
 audio.enabled = params.sound;
 const game = new Game(scene, params, field, fx, audio);
 const input = new Input(canvas, {
-  fire: $('#b-fire'), brake: $('#b-brake'),
-  throttle: $('#throttle'), throttleKnob: $('#throttle-knob'), throttleFill: $('#throttle-fill'), throttleLabel: $('#throttle-label'),
+  fire: $('#b-fire'), brake: $('#b-brake'), coast: $('#b-coast'),
+  throttleZone: $('#throttle-zone'), throttle: $('#throttle'), throttleKnob: $('#throttle-knob'), throttleFill: $('#throttle-fill'), throttleLabel: $('#throttle-label'),
 });
 const hud = new Hud($('#hud'), camera);
 

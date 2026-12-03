@@ -30,7 +30,10 @@ body.touch.started:not(.panel-open) #controls { display: block; }
   border-color: rgba(255, 140, 100, 0.55); }
 #b-fire.on { background: rgba(255, 120, 80, 0.35); border-color: #ff9a70; }
 #b-brake { right: calc(100px + var(--sr)); bottom: calc(132px + var(--sb)); width: 62px; height: 62px; font-size: 11px; }
-#throttle { position: fixed; right: calc(16px + var(--sr)); bottom: calc(22px + var(--sb)); width: 54px; height: min(210px, 42vh);
+#b-coast { right: calc(104px + var(--sr)); bottom: calc(206px + var(--sb)); width: 54px; height: 54px; font-size: 10px; }
+/* a generous invisible grab area round the lever, reaching past both ends */
+#throttle-zone { position: fixed; right: var(--sr); bottom: var(--sb); width: 84px; height: calc(min(210px, 42vh) + 22px + 60px); touch-action: none; }
+#throttle { position: absolute; right: 16px; bottom: 22px; width: 54px; height: min(210px, 42vh); pointer-events: none;
   border: 2px solid rgba(234, 247, 255, 0.3); border-radius: 27px; background: rgba(10, 20, 30, 0.28); touch-action: none; }
 #throttle-zero { position: absolute; left: 8px; right: 8px; bottom: 23.08%; height: 2px; background: rgba(234, 247, 255, 0.45); }
 #throttle-fill { position: absolute; left: 4px; right: 4px; border-radius: 20px; background: rgba(143, 245, 216, 0.35); }
@@ -96,4 +99,5 @@ body.touch .desk-only, body:not(.touch) .touch-only { display: none; }
   #start h1 { font-size: 30px; margin-bottom: 4px; }
   #start p { margin-bottom: 10px; font-size: 13px; }
   #b-brake { right: calc(186px + var(--sr)); bottom: calc(26px + var(--sb)); }
+  #b-coast { right: calc(190px + var(--sr)); bottom: calc(100px + var(--sb)); }
 }
