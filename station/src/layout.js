@@ -65,13 +65,17 @@ export function computeLayout(p) {
   const ribW = clampN(H * 0.03, 0.15, 0.5);
 
   // Hub: small, so its floor is nearly weightless (g × hubR / R). Spokes are
-  // square glass lift shafts from the floor up to the hub, one car in each.
+  // glass lift shafts from the floor up to the hub, each with two cars side by
+  // side (along the axis) that run as a counterweighted pair: one goes up as
+  // the other comes down, so there is always a car at each end.
   const hubR = clampN(R * 0.03, 3, 30);
   const hubHalfL = HW * 1.15 + hubR * 0.4;
   const carHalf = 1.5;                              // the car is 3 m square
   const carH = clampN(H - 0.4, 2.2, 3);
-  const shaftHalf = carHalf + 0.4;
-  const hasSpokes = rc > hubR + carH + 2 && HW > shaftHalf + 1;
+  const shaftHalf = carHalf + 0.4;                  // across (along the ring)
+  const carZ = carHalf + 0.15;                      // each car's axial offset from the shaft's centre
+  const shaftHalfZ = carZ + carHalf + 0.4;          // along the axis: two cars
+  const hasSpokes = rc > hubR + carH + 2 && HW > shaftHalfZ + 1;
   const spokeN = hasSpokes ? clampN(Math.round((TAU * R) / 160), 3, 12) : 0;
   const liftTravel = hasSpokes ? R - hubR - carH : 0;     // car floor: R at the bottom, hubR + carH at the top
   const spokeR = shaftHalf;                         // (kept for the shader's spoke tests)
@@ -150,7 +154,7 @@ export function computeLayout(p) {
     sideN, sideFill, sideLo, sideHi,
     ribN, ribD, ribW,
     hubR, spokeR, spokeN, hubHalfL,
-    carHalf, carH, shaftHalf, liftTravel,
+    carHalf, carH, shaftHalf, shaftHalfZ, carZ, liftTravel,
     zoneHalf, zoneAng, town, streetHW, buildings,
     pathHW, bedW, edgeIn,
     lampN, lampZ, lampH,

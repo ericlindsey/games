@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { PARAMS, BY_KEY, defaults, fromHash, toHash } from './params.js';
 import { derive, moonlightRatio, EYE, EARTH_DIST } from './physics.js';
 import { computeLayout, makeUniforms, applyLayout, buildStation, disposeGroup, placeCars } from './station.js';
-import { makePlayer, placeOnFloor, makeCars, stepCars, stepPlayer, callCars, predictPath, surfaceUp, carAtTop, carAtBottom } from './motion.js';
+import { makePlayer, placeOnFloor, makeCars, stepCars, stepPlayer, predictPath, surfaceUp, carAtTop, carAtBottom } from './motion.js';
 import { Sky } from './sky.js';
 import { Controls } from './controls.js';
 import { buildPanel, readoutHTML } from './ui.js';
@@ -76,6 +76,11 @@ function relayout() {
   applyLayout(uniforms, layout);
 }
 
+// How far flight has turned the view about the spin axis (−ω per second, holding
+// it still against the stars). Back on firm ground it is turned back over about
+// half a second, so you face where you were looking along the ring before the jump.
+let viewDebt = 0;
+
 function rebuild() {
   layout = computeLayout(params);
   applyLayout(uniforms, layout);
@@ -87,6 +92,7 @@ function rebuild() {
   scene.add(stationGroup);
   glassScene.add(stationGroup.userData.glass);
   cars = makeCars(layout);
+  viewDebt = 0;
   // a new station: stand on its deck where you were (or, at the start, midway
   // between two spokes, where the skylight is open overhead)
   const theta = P ? Math.atan2(P.e[1], P.e[0]) : -Math.PI / 2 + (layout.spokeN ? Math.PI / layout.spokeN : 0);
@@ -201,6 +207,14 @@ function setView(yawDeg, pitchDeg) {
   lookAlong(fH.multiplyScalar(Math.cos(pch)).addScaledVector(up, Math.sin(pch)));
 }
 
+/** The view as [yaw, pitch] in degrees relative to the local floor (the inverse of setView). */
+function getView() {
+  const th = Math.atan2(P.e[1], P.e[0]);
+  const t = new THREE.Vector3(-Math.sin(th), Math.cos(th), 0), up = vUp();
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(qCam);
+  return [Math.atan2(f.dot(Z), f.dot(t)) / DEG, Math.asin(Math.max(-1, Math.min(1, f.dot(up)))) / DEG];
+}
+
 let pendingAim = null;
 /** Turn the inside camera toward the Moon, Earth or Sun (on the next frame, once their directions are current). */
 function aim(target) {
@@ -303,13 +317,22 @@ function frame(now) {
     ride: inside && useNow,
     run: it.run,
   }, dt);
-  callCars(L, cars, P);
   placeCars(L, stationGroup, cars);
   // turn the view with you round the ring, or hold it still against the stars in flight
   let dAng = Math.atan2(P.e[1], P.e[0]) - ang0;
   dAng = ((dAng + Math.PI) % TAU + TAU) % TAU - Math.PI;
-  if (P.air) qCam.premultiply(qTmp.setFromAxisAngle(Z, -om * dt));
+  if (P.air) { qCam.premultiply(qTmp.setFromAxisAngle(Z, -om * dt)); viewDebt += om * dt; }
   else if (P.surf.type !== 'cap') qCam.premultiply(qTmp.setFromAxisAngle(Z, dAng));
+  if (!P.air) {
+    if (P.felt.g > 0.15 && P.surf.type !== 'cap') {
+      // landed: ease the view back. Turning about Z is pitch when you face along
+      // the ring and roll when you face along the axis; the roll is level()'s job.
+      const step = viewDebt * (1 - Math.exp(-dt / 0.35));
+      const fz = v1.set(0, 0, -1).applyQuaternion(qCam).z;
+      qCam.premultiply(qTmp.setFromAxisAngle(Z, step * (1 - fz * fz)));
+      viewDebt -= step;
+    } else viewDebt = 0;                                // near weightless you keep the view you have
+  }
   // stand up straight: roll the view level with the floor, quickly where gravity is firm, slowly near zero g
   if (!P.air) level(vUp(), 6 * Math.max(0.1, Math.min(1, P.felt.g / 0.25)), dt);
   qCam.normalize();
@@ -436,17 +459,17 @@ const touch = matchMedia('(pointer: coarse)').matches;
 /** Buttons and the hint line for where you are. */
 function updateHud(inside) {
   const s = P.surf;
-  const car = s.type === 'car' && !P.air ? cars[s.k] : null;
-  rideBtn.hidden = !(inside && car && car.v === 0);
-  if (car) rideBtn.textContent = car.d > layout.liftTravel / 2 ? 'Ride down ▼' : 'Ride up ▲';
-  jumpBtn.hidden = !inside;
+  const car = s.type === 'car' && !P.air ? cars[s.c] : null;
+  rideBtn.hidden = !(inside && car);
+  if (car) rideBtn.textContent = car.v !== 0 ? (car.boost ? 'Normal speed' : 'Express ⏫') : car.d > layout.liftTravel / 2 ? 'Ride down ▼' : 'Ride up ▲';
+  jumpBtn.hidden = !inside || !!(car && car.v !== 0);   // no jumping in a moving car
   jumpBtn.textContent = !P.air && P.felt.g < 0.1 ? 'Push off' : 'Jump';
   const r = Math.hypot(P.e[0], P.e[1]);
   let text = '';
   const k = (key) => (touch ? '' : ` (${key})`);
   if (!inside) text = '';
-  else if (car && car.v !== 0) text = `Lift ${s.k + 1}: ${Math.abs(car.v).toFixed(1)} m/s ${car.v > 0 ? 'up' : 'down'}${touch ? '' : ' · hold Shift for express'}`;
-  else if (car && carAtBottom(car)) text = `A glass lift to the hub · Ride ▲${k('E')} to go up`;
+  else if (car && car.v !== 0) text = `Lift ${liftName(car)}: ${Math.abs(car.v).toFixed(1)} m/s ${car.v > 0 ? 'up' : 'down'}${car.express ? ' (express)' : ''}${touch ? '' : ' · E or Shift: express'}`;
+  else if (car && carAtBottom(car)) text = `A glass lift to the hub · Ride ▲${k('E')} to go up; its twin comes down`;
   else if (car && carAtTop(layout, car)) text = `At the hub, nearly weightless · look up and Push off${k('Space')}: the orange line is your path`;
   else if (P.air && r < layout.hubR) text = 'Floating: you hold still against the stars while the hub turns round you';
   else if (!P.air && P.felt.g < 0.1) text = `Push off${k('Space')} where you look: the orange line is your path · land in a lift to ride down`;
@@ -460,27 +483,35 @@ function youNow() {
   const r = Math.hypot(P.e[0], P.e[1]);
   let where;
   if (P.air) where = r < layout.hubR ? 'floating in the hub' : 'in the air';
-  else if (s.type === 'car') where = `in lift ${s.k + 1}` + (cars[s.k].v ? `, ${Math.abs(cars[s.k].v).toFixed(1)} m/s ${cars[s.k].v > 0 ? 'up' : 'down'}` : carAtTop(layout, cars[s.k]) ? ', at the hub' : ', at the deck');
+  else if (s.type === 'car') {
+    const c = cars[s.c];
+    where = `in lift ${liftName(c)}` + (c.v ? `, ${Math.abs(c.v).toFixed(1)} m/s ${c.v > 0 ? 'up' : 'down'}` : carAtTop(layout, c) ? ', at the hub' : ', at the deck');
+  }
   else where = { floor: 'on the deck', roof: 'on a roof', hub: 'on the hub wall', cap: "on the hub's end wall" }[s.type];
-  return { where, felt: P.felt, air: P.air, jump: P.lastJump, car: s.type === 'car' && !P.air ? cars[s.k] : null };
+  return { where, felt: P.felt, air: P.air, jump: P.lastJump, car: s.type === 'car' && !P.air ? cars[s.c] : null };
 }
+/** Lifts are named by spoke and side: 1A, 1B, 2A, … (A is the −z car). */
+const liftName = (c) => `${c.k + 1}${'AB'[c.j]}`;
 
 /** Put the walker somewhere for testing: 'town' (in a town, facing its lift), 'lift' (in a car at the deck),
  *  'ride' (half way up), 'hub' (in a car at the hub, looking up), 'float' (pushed off into the hub). */
 function goTo(where) {
   const L = layout;
   if (!L.spokeN) return;
-  for (const c of cars) { c.d = c.dest = 0; c.v = 0; }
-  const c0 = cars[0];
+  for (const c of cars) { c.d = c.dest = c.j ? L.liftTravel : 0; c.v = c.a = 0; c.boost = c.express = false; }
+  viewDebt = 0;
   const om = derive(params).omega;
   if (where === 'town') { placeOnFloor(L, P, (L.zoneHalf * 0.85) / L.R, 3); setView(180, 6); }
-  else if (where === 'lift') { placeOnFloor(L, P, 0, 0); P.surf = { type: 'car', k: 0 }; setView(0, 25); }
+  else if (where === 'lift') { placeOnFloor(L, P, 0, cars[0].zc); P.surf = { type: 'car', c: 0 }; setView(0, 25); }
   else {
     const top = where === 'hub' || where === 'float';
-    c0.d = c0.dest = top ? L.liftTravel : L.liftTravel / 2;
-    if (where === 'ride') { c0.dest = L.liftTravel; c0.v = 10; }
-    if (top) for (const c of cars) c.d = c.dest = L.liftTravel;
-    P.e = [L.R - c0.d - EYE, 0, 0]; P.v = [0, 0, 0]; P.air = false; P.surf = { type: 'car', k: 0 };
+    const c0 = top ? cars[1] : cars[0];             // 1B waits at the hub, 1A at the deck
+    if (where === 'ride') {
+      c0.d = cars[1].d = L.liftTravel / 2;
+      c0.dest = L.liftTravel; c0.v = 10;
+      cars[1].dest = 0; cars[1].v = -10;
+    }
+    P.e = [L.R - c0.d - EYE, 0, c0.zc]; P.v = [0, 0, 0]; P.air = false; P.surf = { type: 'car', c: c0.i };
     setView(0, where === 'ride' ? -40 : 75);
     if (where === 'float') {
       stepPlayer(L, cars, P, om, { walk: [0, 0, 0], jump: [-0.94, 0.34, 0] }, 1 / 60);
@@ -497,6 +528,8 @@ window.station = {
   get player() { return P; },
   get cars() { return cars; },
   look: setView,
+  get view() { return getView(); },
+  jump: () => controls.pressJump(),
   goTo,
   get layout() { return layout; },
   set(key, v) { params[key] = v; panel.set(key, v); if (BY_KEY[key]?.rebuild) rebuild(); else if (BY_KEY[key]?.relayout) relayout(); },

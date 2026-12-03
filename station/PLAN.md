@@ -7,7 +7,19 @@ curvature, the spin, the windows and the light feel like at a given size and
 gravity, in orbit low over the Moon (default: the Moon 90° across, half lit,
 with the Earth half lit too).
 
-## v0.4 (this version)
+## v0.4.1 (this version)
+
+- **The view comes back after a jump.** In flight the view holds still against
+  the stars, so the floor tips under you; once you land on firm ground it eases
+  back (over about half a second) to the angle along the ring you had before
+  the jump. Near zero g (the hub) you keep the view you have.
+- **Two cars per lift, a counterweighted pair**: side by side in a wider shaft,
+  one rising while the other comes down, so there is always a car at the deck
+  and one at the hub on every spoke. Lifts are named 1A, 1B, 2A, …
+- Ride (E) while the car moves toggles express, so touch can go express too.
+- `station.view` and `station.jump()` on the console handle.
+
+## v0.4
 
 - **Real motion in the rotating frame.** Jumps are flown exactly (a straight
   line in the inertial frame), so they drift with Coriolis: 4.5 cm spinward

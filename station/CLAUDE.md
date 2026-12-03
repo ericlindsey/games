@@ -35,12 +35,16 @@ float across it and ride another lift down.
   √(2·0.4·(2.25 g − g_felt)): jumps scale with the gravity you feel, which
   includes running spin- or antispinward ((ωr + v)²/r). Player physics runs
   at the real spin rate in real time (the time-rate slider is for the sky).
-- **Lifts**: one square glass shaft per spoke, deck to hub, one car each. Cars
-  accelerate at 0.15 g to ~20 m/s (Shift: express, 3× the acceleration, 4×
-  the speed); the readout gives the felt gravity (ω²r plus the car's
-  acceleration) and the sideways Coriolis push (2ωv, spinward going up). Idle
-  cars go to the hub while you are up there and back to the deck when you're
-  not. You leave a car at the hub through its open roof.
+- **Lifts**: one glass shaft per spoke, deck to hub, with two cars side by side
+  along the axis (car 2k at −z, 2k + 1 at +z; named 1A, 1B, …). The two are a
+  counterweighted pair: riding either sends both, one up and one down, so
+  every spoke always has a car at the deck and one at the hub. Cars
+  accelerate at 0.15 g to ~20 m/s (Shift, or Ride again while moving:
+  express, 3× the acceleration, 4× the speed); the readout gives the felt
+  gravity (ω²r plus the car's acceleration) and the sideways Coriolis push
+  (2ωv, spinward going up). You leave a car at the hub through its open roof.
+  The shaft is `shaftHalf` across and `shaftHalfZ` along the axis (layout.js);
+  the motion code, the meshes and the shader's `inShaft()` all use both.
 - **The hub** is small (3% of the ring's radius, so 0.03 g at its wall at the
   defaults). In flight your body keeps its orientation against the stars, so
   the hub turns round you; on a near-weightless surface an orange line shows
@@ -49,7 +53,10 @@ float across it and ride another lift down.
 - **Camera**: a quaternion in the station frame (`qCam` in main.js), so
   floating past the axis never flips it. On a surface it turns with you round
   the ring and is rolled level with the surface's up, fast in firm gravity and
-  slowly near zero g; in flight it is turned by −ω per second.
+  slowly near zero g; in flight it is turned by −ω per second. That turn is
+  kept (`viewDebt`) and eased back out after landing on firm ground, so a
+  jump doesn't leave you facing the floor or the ceiling; near zero g it is
+  forgotten.
 
 ## Rendering
 
@@ -171,8 +178,9 @@ on every module there when releasing, so a cached old file never mixes in.
   `station.js`); bigger rings space them out.
 - Walking: forward is the view projected onto the surface; right = forward ×
   up, with up the surface's up (−r̂ on the deck, in a car and on the hub wall).
-- Input: Space (or the Jump / Push off button) jumps; E (or Ride) runs a lift;
-  Shift runs, and makes a lift go express.
+- Input: Space (or the Jump / Push off button) jumps; E (or Ride) runs a lift,
+  and pressed again while it moves toggles express; Shift runs, and makes a
+  lift go express while held.
 
 ## How to verify a change
 
@@ -180,7 +188,7 @@ on every module there when releasing, so a cached old file never mixes in.
 2. `node tools/shoot.mjs --out <dir>` and look at every picture. It fails on any
    console error or shader compile error. Views: default (sun streaming in),
    moon, earth (zoomed), outside, big-ring, small-ring, town, lift (in a car
-   at the deck), ride (half way up), hub (in a car at the hub, with the aim
+   at the deck), ride (half way up, the twin car passing), hub (in a car at the hub, with the aim
    line), float (drifting across the hub). In this container's
    software WebGL a Moon-filled frame takes tens of seconds, so the whole run
    takes several minutes; that is the CPU renderer, not the game.
@@ -189,7 +197,8 @@ on every module there when releasing, so a cached old file never mixes in.
 
 Console handle (`window.station`): `set(key, value)`, `aim('moon'|'earth'|'sun')`,
 `spin` (get/set), `spinForHighest(target)`, `setMode('inside'|'outside')`,
-`look(yawDeg, pitchDeg)` (relative to the local floor),
+`look(yawDeg, pitchDeg)` (relative to the local floor), `view` (the same, read back),
+`jump()`,
 `goTo('town'|'lift'|'ride'|'hub'|'float')`, `params`, `player` (the walker:
 `e` eye position, `v` velocity, `surf`, `felt`, `lastJump`), `cars`, `layout`,
 `frameMs`.

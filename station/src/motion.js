@@ -30,11 +30,32 @@ export function pushSpeed(gApp) {
   return Math.sqrt(2 * LEG.stroke * Math.max(0, LEG.push - gApp));
 }
 
-/** Lift cars: one per spoke. d is how far the car floor has risen from the deck (0..travel). */
+/**
+ * Lift cars: two per spoke (car 2k at −z, 2k + 1 at +z), a counterweighted
+ * pair that always moves together, one up and one down. d is how far the car
+ * floor has risen from the deck (0..travel); the −z car starts at the deck.
+ */
 export function makeCars(L) {
   const cars = [];
-  for (let k = 0; k < L.spokeN; k++) cars.push({ k, ang: (k * TAU) / L.spokeN, d: 0, v: 0, a: 0, dest: 0, express: false });
+  for (let k = 0; k < L.spokeN; k++) {
+    for (const j of [0, 1]) {
+      const d = j ? L.liftTravel : 0;
+      cars.push({ i: 2 * k + j, k, j, zc: (j ? 1 : -1) * L.carZ, ang: (k * TAU) / L.spokeN, d, v: 0, a: 0, dest: d, express: false, boost: false });
+    }
+  }
   return cars;
+}
+
+/** The other car of a pair. */
+export const partner = (cars, car) => cars[car.i ^ 1];
+
+/** Send a stopped pair on its way: this car to the other end, its partner the other way. */
+export function sendPair(L, cars, car) {
+  const o = partner(cars, car);
+  if (car.v !== 0 || o.v !== 0) return false;
+  car.dest = car.d > L.liftTravel / 2 ? 0 : L.liftTravel;
+  o.dest = L.liftTravel - car.dest;
+  return true;
 }
 
 export function carFloorR(L, car) { return L.R - car.d; }
@@ -73,14 +94,20 @@ function frameAt(ang) {
   return { r: [c, s], t: [-s, c] };
 }
 
-/** Where a point is relative to a shaft: across (straight, along t̂ of the spoke), axial, radial. */
+/**
+ * Where a point is relative to the nearest shaft: across (straight, along t̂ of
+ * the spoke), radial, axial; and which car's half of the shaft it is in (c),
+ * with cz its axial offset from that car's centre.
+ */
 function shaftLocal(L, x, y, z) {
   const ang = Math.atan2(y, x);
   const k = spokeIndex(ang, L.spokeN);
   const sa = (k * TAU) / L.spokeN;
   const c = Math.cos(sa), s = Math.sin(sa);
-  return { k, across: -s * x + c * y, along: c * x + s * y, z };
+  const j = z >= 0 ? 1 : 0;
+  return { k, across: -s * x + c * y, along: c * x + s * y, z, c: 2 * k + j, cz: z - (j ? 1 : -1) * L.carZ };
 }
+const inShaft = (L, q, m = 0) => Math.abs(q.across) < L.shaftHalf + m && Math.abs(q.z) < L.shaftHalfZ + m;
 
 /** A building of the nearest town in its own box frame: x along the ring, u up from the floor, z across. */
 function buildingLocal(L, b, k, x, y, z) {
@@ -110,7 +137,7 @@ function surfaceR(L, cars, surf) {
     case 'floor': return L.R;
     case 'roof': return L.R - L.buildings[surf.b].h;
     case 'hub': return L.hubR;
-    case 'car': return carFloorR(L, cars[surf.k]);
+    case 'car': return carFloorR(L, cars[surf.c]);
     default: return null;
   }
 }
@@ -135,7 +162,7 @@ function apparentG(L, cars, P, w) {
   const rr = len2(x, y) || 1;
   const vt = (-y * P.v[0] + x * P.v[1]) / rr;
   let g = ((w * r + vt) ** 2) / r;
-  if (s.type === 'car') g += cars[s.k].a;      // rising and speeding up presses you down
+  if (s.type === 'car') g += cars[s.c].a;      // rising and speeding up presses you down
   return g;
 }
 
@@ -149,7 +176,7 @@ function feel(L, cars, P, w) {
   }
   const g = apparentG(L, cars, P, w);
   let side = 0;
-  if (P.surf.type === 'car') side = (2 * w * cars[P.surf.k].v) / G0;   // + spinward while rising
+  if (P.surf.type === 'car') side = (2 * w * cars[P.surf.c].v) / G0;   // + spinward while rising
   const vr = (x * P.v[0] + y * P.v[1]) / r;
   return { g: g / G0, cor: Math.abs(side) || Math.abs(2 * w * vr) / G0, side };
 }
@@ -196,12 +223,16 @@ function groundStep(L, cars, P, w, input, dt) {
   const s = P.surf;
   const up = surfaceUp(P);
   if (s.type === 'car') {
-    const car = cars[s.k];
-    if (input.ride && car.v === 0) { car.dest = car.d > L.liftTravel / 2 ? 0 : L.liftTravel; P.events.push('ride'); }
-    car.express = !!input.run;
+    const car = cars[s.c], o = partner(cars, car);
+    if (input.ride) {
+      if (sendPair(L, cars, car)) P.events.push('ride');
+      else car.boost = !car.boost;                     // Ride while moving: express on/off (touch has no Shift)
+    }
+    if (car.v === 0) car.boost = false;
+    car.express = o.express = car.boost || !!input.run;
   }
   // jump / push off
-  if (input.jump && !(s.type === 'car' && cars[s.k].v !== 0)) {
+  if (input.jump && !(s.type === 'car' && cars[s.c].v !== 0)) {
     const g = apparentG(L, cars, P, w);
     const v0 = pushSpeed(g);
     const look = input.jump;
@@ -211,7 +242,7 @@ function groundStep(L, cars, P, w, input, dt) {
     const away = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
     if (away < 0.25) { const f = 0.25 - away; d = [d[0] + up[0] * f, d[1] + up[1] * f, d[2] + up[2] * f]; }
     const n = len2(len2(d[0], d[1]), d[2]) || 1;
-    const carV = s.type === 'car' ? cars[s.k].v : 0;
+    const carV = s.type === 'car' ? cars[s.c].v : 0;
     const walk = s.type === 'cap' ? [0, 0, 0] : tangentVel(P, input.walk, s.type === 'hub' ? 1.5 : Infinity);
     P.v = [walk[0] + (v0 * d[0]) / n + up[0] * carV, walk[1] + (v0 * d[1]) / n + up[1] * carV, walk[2] + (v0 * d[2]) / n];
     P.air = true;
@@ -223,7 +254,7 @@ function groundStep(L, cars, P, w, input, dt) {
   if (s.type === 'cap') { P.v = [0, 0, 0]; return; }
 
   // walk along a cylinder: move, then put the eye back at its height over the surface
-  const vmax = s.type === 'hub' ? 1.5 : s.type === 'car' && cars[s.k].v !== 0 ? 0 : Infinity;
+  const vmax = s.type === 'hub' ? 1.5 : s.type === 'car' && cars[s.c].v !== 0 ? 0 : Infinity;
   const vel = tangentVel(P, input.walk, vmax);
   const sr = surfaceR(L, cars, s);
   let [x, y, z] = [P.e[0] + vel[0] * dt, P.e[1] + vel[1] * dt, P.e[2] + vel[2] * dt];
@@ -246,25 +277,25 @@ function groundStep(L, cars, P, w, input, dt) {
     P.e[2] = clampN(P.e[2], -L.hubHalfL + EYE, L.hubHalfL - EYE);
     // an open car roof below: you drift down into it
     const q = shaftLocal(L, P.e[0], P.e[1], P.e[2]);
-    if (Math.abs(q.across) < L.carHalf - MARGIN && Math.abs(q.z) < L.carHalf - MARGIN && carAtTop(L, cars[q.k])) {
+    if (Math.abs(q.across) < L.carHalf - MARGIN && Math.abs(q.cz) < L.carHalf - MARGIN && carAtTop(L, cars[q.c])) {
       P.air = true;
       P.jump = null;
     }
   } else if (s.type === 'car') {
-    const car = cars[s.k];
+    const car = cars[s.c];
     const q = shaftLocal(L, P.e[0], P.e[1], P.e[2]);
     const lim = L.carHalf - MARGIN;
-    const door = carAtBottom(car) && Math.abs(q.z) < 1.0;
+    const cz = P.e[2] - car.zc;
+    const door = carAtBottom(car) && Math.abs(cz) < 1.0;
     if (door && Math.abs(q.across) > L.carHalf) {
       P.surf = { type: 'floor' };           // stepped out onto the deck
     } else {
       const across = door ? q.across : clampN(q.across, -lim, lim);
-      const zz = clampN(q.z, -lim, lim);
-      setShaftLocal(L, P, s.k, across, er, zz);
+      setShaftLocal(L, P, car.k, across, er, car.zc + clampN(cz, -lim, lim));
     }
   }
   const upNow = surfaceUp(P);
-  const carV = s.type === 'car' ? cars[s.k].v : 0;
+  const carV = s.type === 'car' ? cars[s.c].v : 0;
   P.v = [vel[0] + upNow[0] * carV, vel[1] + upNow[1] * carV, vel[2]];
 }
 
@@ -303,13 +334,12 @@ function floorObstacles(L, cars, P) {
     }
   }
   const q = shaftLocal(L, P.e[0], P.e[1], P.e[2]);
-  const car = cars[q.k];
-  const H = L.shaftHalf + MARGIN;
-  if (Math.abs(q.across) < H && Math.abs(q.z) < H) {
-    const door = carAtBottom(car) && Math.abs(q.z) < 1.0;
+  const car = cars[q.c];
+  if (inShaft(L, q, MARGIN)) {
+    const door = carAtBottom(car) && Math.abs(q.cz) < 1.0;
     if (door) {
-      if (Math.abs(q.across) < L.carHalf - MARGIN) P.surf = { type: 'car', k: q.k };
-      P.e[2] = clampN(P.e[2], -1.0 + 0.05, 1.0 - 0.05);
+      if (Math.abs(q.across) < L.carHalf - MARGIN) P.surf = { type: 'car', c: q.c };
+      P.e[2] = car.zc + clampN(q.cz, -0.95, 0.95);
     } else pushOutOfShaft(L, P, q);
   }
 }
@@ -330,21 +360,21 @@ function collide(L, cars, P, w) {
   // in a lift shaft: the car is the only place to be
   if (L.spokeN && r >= L.hubR) {
     const q = shaftLocal(L, x, y, z);
-    if (Math.abs(q.across) < L.shaftHalf && Math.abs(q.z) < L.shaftHalf) {
-      const car = cars[q.k];
+    if (inShaft(L, q)) {
+      const car = cars[q.c];
       const fr = carFloorR(L, car), top = fr - L.carH;
       if (r > top - 0.6 && r < fr + 0.6) {
         const lim = L.carHalf - MARGIN;
-        let across = q.across, zz = q.z, er = r;
+        let across = q.across, zz = q.cz, er = r;
         if (Math.abs(across) > lim) { across = Math.sign(across) * lim; killTangential(P); }
         if (Math.abs(zz) > lim) { zz = Math.sign(zz) * lim; P.v[2] = 0; }
         if (er >= fr - EYE) {                          // feet on the car floor
-          setShaftLocal(L, P, q.k, across, fr - EYE, zz);
-          land(L, cars, P, w, { type: 'car', k: q.k });
+          setShaftLocal(L, P, q.k, across, fr - EYE, car.zc + zz);
+          land(L, cars, P, w, { type: 'car', c: q.c });
           return;
         }
         if (!carAtTop(L, car) && er < top + 0.2) { er = top + 0.2; killInward(P); }
-        if (across !== q.across || zz !== q.z || er !== r) setShaftLocal(L, P, q.k, across, er, zz);
+        if (across !== q.across || zz !== q.cz || er !== r) setShaftLocal(L, P, q.k, across, er, car.zc + zz);
         return;
       }
       if (r > rc) pushOutOfShaft(L, P, q);
@@ -364,7 +394,7 @@ function collide(L, cars, P, w) {
     }
     if (r > L.hubR - EYE) {
       const q = L.spokeN ? shaftLocal(L, x, y, z) : null;
-      const open = q && Math.abs(q.across) < L.carHalf - MARGIN && Math.abs(q.z) < L.carHalf - MARGIN && carAtTop(L, cars[q.k]);
+      const open = q && Math.abs(q.across) < L.carHalf - MARGIN && Math.abs(q.cz) < L.carHalf - MARGIN && carAtTop(L, cars[q.c]);
       if (!open) {
         const s = (L.hubR - EYE) / r;
         P.e[0] *= s; P.e[1] *= s;
@@ -421,10 +451,10 @@ function collide(L, cars, P, w) {
 }
 
 function pushOutOfShaft(L, P, q) {
-  const H = L.shaftHalf + MARGIN;
-  const ox = H - Math.abs(q.across), oz = H - Math.abs(q.z);
+  const H = L.shaftHalf + MARGIN, Hz = L.shaftHalfZ + MARGIN;
+  const ox = H - Math.abs(q.across), oz = Hz - Math.abs(q.z);
   if (ox < oz) { setShaftLocal(L, P, q.k, Math.sign(q.across || 1) * H, len2(P.e[0], P.e[1]), P.e[2]); killTangential(P); }
-  else { P.e[2] = Math.sign(q.z || 1) * H; P.v[2] = 0; }
+  else { P.e[2] = Math.sign(q.z || 1) * Hz; P.v[2] = 0; }
 }
 
 function killInward(P) {
@@ -457,25 +487,6 @@ function land(L, cars, P, w, surf) {
   P.surf = surf;
   P.v = [0, 0, 0];
   P.events?.push('land');
-}
-
-/**
- * Send idle, empty cars where the walker will want them: up to the hub while
- * they are in it (or riding up past half way), down to the deck otherwise.
- */
-export function callCars(L, cars, P) {
-  if (!L.spokeN) return;
-  const r = len2(P.e[0], P.e[1]);
-  const mine = P.surf.type === 'car' && !P.air ? P.surf.k : -1;
-  const high = r < L.hubR + 0.01 || (mine >= 0 && cars[mine].d > L.liftTravel / 2);
-  for (const c of cars) {
-    if (c.k === mine || c.v !== 0) continue;
-    // not out from under someone in its doorway or just above its open roof
-    const q = shaftLocal(L, P.e[0], P.e[1], P.e[2]);
-    if (q.k === c.k && Math.abs(q.across) < L.shaftHalf + 1 && Math.abs(q.z) < L.shaftHalf + 1 &&
-      Math.abs(r - (carFloorR(L, c) - EYE)) < L.carH + 2) continue;
-    c.dest = high ? L.liftTravel : 0;
-  }
 }
 
 /**
