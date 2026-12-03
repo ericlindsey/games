@@ -48,7 +48,7 @@ uniform float uR, uH, uHW;
 uniform float uCeilN, uCeilFill, uCeilHalfZ;
 uniform float uSideN, uSideFill, uSideLo, uSideHi;
 uniform float uSpokeN, uSpokeR, uHubR, uHubHalfL;
-uniform float uShaftHalf, uZoneAng, uZoneHalf, uStreetHW;
+uniform float uShaftHalf, uShaftHalfZ, uZoneAng, uZoneHalf, uStreetHW;
 #define MAXB 16
 uniform vec4 uBldA[MAXB];   // per building of a town: arc offset from the spoke (at the floor), z, half length, half depth
 uniform vec4 uBldB[MAXB];   // height, type, seed, how far its base sinks at the ends
@@ -111,12 +111,12 @@ bool inZoneA(float a) {
   float k;
   return abs(spokeOff(a, k)) < uZoneAng;
 }
-// Inside a lift shaft's square (straight, along its spoke), widened by m.
+// Inside a lift shaft's rectangle (straight, along its spoke; two cars side by side in z), widened by m.
 bool inShaft(vec3 q, float m) {
   if (uSpokeN < 0.5) return false;
   float k;
   float da = spokeOff(angOf(q.xy), k);
-  return abs(length(q.xy) * sin(da)) < uShaftHalf + m && abs(q.z) < uShaftHalf + m;
+  return abs(length(q.xy) * sin(da)) < uShaftHalf + m && abs(q.z) < uShaftHalfZ + m;
 }
 
 // ---------------------------------------------------------------- windows ----
@@ -522,7 +522,7 @@ void main() {
       alb = mix(alb, vec3(0.32, 0.31, 0.3), kerb);
       float ks;
       float sArc = spokeOff(angOf(p.xy), ks) * uR;
-      float ring = max(abs(sArc), az);
+      float ring = max(abs(sArc), az - (uShaftHalfZ - uShaftHalf));
       alb = mix(alb, vec3(0.5, 0.48, 0.44), (1.0 - smoothstep(uShaftHalf + 2.8, uShaftHalf + 2.8 + px, ring)) * 0.6);
       if (az > edgeIn) { alb = vec3(0.2, 0.21, 0.22); metal = 0.6; rough = 0.5; }
       ao *= townAO(p);

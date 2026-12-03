@@ -85,7 +85,7 @@ for (const [name, over] of [['default', {}], ['big', { diameter: 1800, width: 12
 }
 
 // ------------------------------------------------------------------ motion ----
-import { makePlayer, makeCars, stepPlayer, stepCars, callCars, predictPath, pushSpeed, flight } from '../src/motion.js';
+import { makePlayer, makeCars, stepPlayer, stepCars, predictPath, pushSpeed, flight } from '../src/motion.js';
 import { EYE } from '../src/physics.js';
 
 function hop(over, look = [0, 0, 1]) {
@@ -144,28 +144,63 @@ test('the hub is nearly weightless', () => {
 
 test('a lift ride to the hub: Coriolis pushes you spinward on the way up', () => {
   const p = defaults(), L = computeLayout(p), w = spinFor(L.R, 1).omega, cars = makeCars(L);
-  const P = makePlayer(L, 0, 0);
-  P.surf = { type: 'car', k: 0 };
+  // two cars a spoke, a counterweighted pair: 1A starts at the deck, 1B at the hub
+  assert.equal(cars.length, 2 * L.spokeN);
+  assert.ok(cars[0].d === 0 && cars[1].d === L.liftTravel && cars[0].zc < 0 && cars[1].zc > 0);
+  const P = makePlayer(L, 0, cars[0].zc);
+  P.surf = { type: 'car', c: 0 };
   stepPlayer(L, cars, P, w, { walk: [0, 0, 0], ride: true }, 1 / 60);
   let side = 0, t = 0;
   for (; t < 300; t += 1 / 60) {
-    stepCars(L, cars, 1 / 60); stepPlayer(L, cars, P, w, { walk: [0, 0, 0] }, 1 / 60); callCars(L, cars, P);
+    stepCars(L, cars, 1 / 60); stepPlayer(L, cars, P, w, { walk: [0, 0, 0] }, 1 / 60);
     side = Math.max(side, P.felt.side);
+    near(cars[0].d + cars[1].d, L.liftTravel, 1e-6, 'the twin moves opposite');
     if (cars[0].v === 0 && cars[0].d > 1) break;
   }
   near(cars[0].d, L.liftTravel, 1e-6, 'at the top');
+  near(cars[1].d, 0, 1e-6, 'twin at the deck');
   near(Math.hypot(P.e[0], P.e[1]), L.hubR + L.carH - EYE, 1e-6, 'standing in the car');
+  near(P.e[2], cars[0].zc, 0.3, 'still in its half of the shaft');
   near(side, (2 * w * 20) / G0, 0.01, 'spinward 2ωv at top speed');
   assert.ok(t < 70, `ride took ${t.toFixed(0)} s`);
-  // the other lifts come up to meet you
-  assert.ok(cars.every((c) => c.dest === L.liftTravel));
+  // the other spokes' lifts did not move
+  assert.ok(cars.slice(2).every((c) => c.v === 0 && c.d === c.dest));
+});
+
+test('Ride while the lift moves toggles express; both cars of the pair go express', () => {
+  const p = defaults(), L = computeLayout(p), w = spinFor(L.R, 1).omega, cars = makeCars(L);
+  const P = makePlayer(L, 0, cars[0].zc);
+  P.surf = { type: 'car', c: 0 };
+  stepPlayer(L, cars, P, w, { walk: [0, 0, 0], ride: true }, 1 / 60);
+  for (let i = 0; i < 60; i++) { stepCars(L, cars, 1 / 60); stepPlayer(L, cars, P, w, { walk: [0, 0, 0] }, 1 / 60); }
+  assert.ok(!cars[0].express);
+  stepPlayer(L, cars, P, w, { walk: [0, 0, 0], ride: true }, 1 / 60);
+  assert.ok(cars[0].express && cars[1].express);
+  let t = 0;
+  for (; t < 300 && cars[0].v !== 0; t += 1 / 60) { stepCars(L, cars, 1 / 60); stepPlayer(L, cars, P, w, { walk: [0, 0, 0] }, 1 / 60); }
+  assert.ok(t < 30, `express ride took ${t.toFixed(0)} s`);
+  near(cars[0].d, L.liftTravel, 1e-6);
+  assert.ok(!cars[0].boost, 'express resets when the car stops');
+});
+
+test('walking from the deck into either car of a pair', () => {
+  const p = defaults(), L = computeLayout(p), w = spinFor(L.R, 1).omega, cars = makeCars(L);
+  const walkIn = (j) => {
+    const P = makePlayer(L, -(L.shaftHalf + 1.5) / L.R, cars[j].zc);
+    for (let i = 0; i < 240 && P.surf.type !== 'car'; i++) stepPlayer(L, cars, P, w, { walk: [0, 1.4, 0] }, 1 / 60);   // spinward at θ = 0 is +y
+    return P.surf;
+  };
+  assert.deepEqual(walkIn(0), { type: 'car', c: 0 });
+  assert.equal(walkIn(1).type, 'floor', 'the shaft wall keeps you out while 1B is at the hub');
+  cars[0].d = cars[0].dest = L.liftTravel; cars[1].d = cars[1].dest = 0;   // the pair swapped ends
+  assert.deepEqual(walkIn(1), { type: 'car', c: 1 });
+  assert.equal(walkIn(0).type, 'floor');
 });
 
 test('pushing off in the hub: the predicted path is the path flown', () => {
   const p = defaults(), L = computeLayout(p), w = spinFor(L.R, 1).omega, cars = makeCars(L);
-  for (const c of cars) c.d = c.dest = L.liftTravel;
   const P = makePlayer(L, 0, 0);
-  P.e = [L.hubR + L.carH - EYE, 0, 0]; P.surf = { type: 'car', k: 0 };
+  P.e = [L.hubR + L.carH - EYE, 0, cars[1].zc]; P.surf = { type: 'car', c: 1 };
   const look = [-1, 0.2, 0.1];
   const pred = predictPath(L, cars, P, w, look, 60, 0.1);
   assert.ok(pred.landed, 'lands somewhere');
@@ -185,7 +220,7 @@ test('towns: buildings fit between boulevard and walls, under the ceiling, and n
       assert.ok(Math.abs(b.z) + b.hz <= L.HW - 1, 'inside the walls');
       assert.ok(Math.abs(b.z) - b.hz >= L.streetHW - 1e-9, 'off the boulevard');
       assert.ok(Math.abs(b.s) + b.hs <= L.zoneHalf + 1e-9, 'inside the town');
-      assert.ok(Math.abs(b.s) - b.hs >= L.shaftHalf + 4, 'clear of the lift');
+      assert.ok(Math.abs(b.s) - b.hs >= L.shaftHalf + 4 || Math.abs(b.z) - b.hz >= L.shaftHalfZ + 4, 'clear of the lift');
     }
     for (const t of L.trees) if (!t.gone) assert.ok(!L.inZone(t.angle), 'tree in a town');
   }
