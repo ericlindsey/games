@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>The Garden</title>
+  <link rel="stylesheet" href="css/style.css?v=0.1.0">
+  <script type="importmap">{
+  "imports": {
+    "three": "./vendor/three.module.min.js"
+  }
+}</script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <script type="module">
+    const q = new URLSearchParams(location.search);
+    if (q.has('gallery')) {
+      const { startGallery } = await import('./src/gallery.js');
+      startGallery(document.getElementById('view'), q.get('gallery'));
+    } else {
+      const { start } = await import('./src/main.js');
+      start(document.getElementById('view'), { quality: q.get('quality') ?? undefined });
+    }
+  </script>
+</body>
+</html>
