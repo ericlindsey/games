@@ -11,6 +11,7 @@ top-level folder and is fully self-contained.
 /rangers-of-ithilien/    open-world Three.js game (see its CLAUDE.md and PLAN.md)
 /station/                ring-station simulator in Three.js (see its CLAUDE.md and PLAN.md)
 /drift/                  space-dogfight flight-model testbed in Three.js (see its CLAUDE.md and PLAN.md)
+/the-garden/             gardening game in Ithilien with procedural plants, in Three.js (see its CLAUDE.md and PLAN.md)
 ```
 
 ## Conventions for every game
