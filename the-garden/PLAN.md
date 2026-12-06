@@ -100,3 +100,4 @@ Fixed in polish (worth knowing):
 - Should trees grown from seed ever grow tall within a session? (Now capped young.)
 - Should wild plants she digs leave a visible hole for a while?
 - Does she need a way to move plants without carrying them (a "transplant" action)?
+  (The nursery bed, 0.1.4, answers the basket filling up: plant there for now.)

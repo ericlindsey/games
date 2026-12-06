@@ -10,11 +10,13 @@
 import { SPECIES, SAPLING_CAP } from '../data/species.js';
 import { growthAt, weedGrowth } from './growth.js';
 import { BASKET, TIME } from '../config.js';
+import { inNursery } from '../world/layout.js';
 
 export const SAVE_VERSION = 1;
 export const REGROW = 900;     // seconds before a wild plant dug up grows back
 export const RESEED = 300;     // seconds before a wild plant has seed again
 export const POOL_PULLS = 12;  // pulls of reed and duckweed to clear the pool
+export const NURSERY_CAP = 0.3; // plants in the nursery bed grow no further than this (or what they came at)
 
 export function newState() {
   return {
@@ -60,8 +62,14 @@ export function creditAway(s, nowMs) {
 
 // ---- her plants
 
-/** Growth of one of her plants now. A tree grown in the garden stays young (the library scales it). */
-export function growthOf(s, p) { return growthAt(p.id, s.t - p.t0, p.from); }
+/**
+ * Growth of one of her plants now. A tree grown in the garden stays young (the
+ * library scales it); one in the nursery bed is held small (no smaller than it came).
+ */
+export function growthOf(s, p) {
+  const g = growthAt(p.id, s.t - p.t0, p.from);
+  return inNursery(p.x, p.z) ? Math.min(g, Math.max(p.from ?? 0, NURSERY_CAP)) : g;
+}
 
 export function plantAt(s, id, x, z, from, variant, rot) {
   const p = { n: s.nextId++, id, x, z, rot, variant, t0: s.t, from };
@@ -149,6 +157,7 @@ export function worth(s, weeds) {
   const kinds = new Set();
   for (const p of s.plants) {
     if (p.survivor) continue; // what was there before her counts for nothing
+    if (inNursery(p.x, p.z)) continue; // nor what is only waiting in the nursery
     const sp = SPECIES[p.id], g = growthOf(s, p);
     w += g * (sp.kind === 'tree' ? 1.5 : 1);
     if (g > 0.5) kinds.add(p.id);

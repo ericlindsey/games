@@ -49,13 +49,14 @@ src/
   config.js          VERSION, SEED, player, basket, quality levels, time (pure)
   data/species.js    every plant: name, kind, form, habitats, growth time, size, what can be taken, note, look (pure)
   data/gifts.js      the gifts, when they come, their letters (pure)
-  world/layout.js    WHERE THINGS ARE: pool, court, walls, gate, streams, paths, landmarks, bounds (pure)
+  world/layout.js    WHERE THINGS ARE: pool, court, walls, gate, nursery, streams, paths, landmarks, bounds (pure)
   world/terrain.js   heightAt(x, z), the stream beds (never rising downstream), the hollow pool (pure)
   world/wild.js      habitats, the wild plants (stable indices), far trees, the overgrowth, survivors (pure)
   world/sky.js       sky dome, sun, fog, environment map
   world/backdrop.js  the painted panorama on a ring beyond the fog
   world/ground.js    ground grid coloured by habitat; a hole where the pool is sunk
   world/surface.js   generated textures: ground grain, marble, limestone
+  world/nursery.js   the nursery bed outside the gate: turned earth in a stone kerb
   world/ruins.js     pool, coping, paving, walls, balustrade, steps, gate posts, columns, urns, runnel;
                      solids (boxes she cannot pass) and the paving's height
   world/water.js     the pool (duckweed cleared by uClear), streams, the hollow pool
@@ -110,9 +111,15 @@ tools/shoot.mjs      screenshots of views: node tools/shoot.mjs "query|code" ...
   mark once it has run 12 s; a mark left over means the last load died (a phone
   out of memory), so the next steps down a quality. `?quality=` in the URL is
   saved as the choice, and the title links to the other levels.
-- She may plant within the walls, not on paving (gaps are fine), not in the
+- She may plant within the walls, in the nursery bed, or out in the land round
+  about; not on paving (gaps are fine), paths, water or steep ground, not in the
   pool (except water plants, which must be), not in the runnel, not crowding
-  another plant or an uncleared weed (`canPlant` in main.js).
+  another plant, a weed or a wild plant (`canPlant` in main.js).
+- The nursery bed (`NURSERY` in layout.js, drawn by world/nursery.js) lies just
+  outside the east gate, as overflow for the basket: plants there are held at
+  `NURSERY_CAP` growth (or what they came in at, if more), sit close together,
+  count nothing to the garden's worth, and can all be dug up again, trees too.
+  Wild plants inside it are not drawn (their indices are untouched).
 - Gifts come in order as the garden's `worth` passes each threshold (the water
   lily when the pool is clear), with a letter, straight into the basket.
 - All text is our own: notes, letters, notices. Voice: plain, warm, unhurried.

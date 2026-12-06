@@ -68,6 +68,15 @@ export const LANDMARKS = [
 /** Where she wakes on a new day: just inside the gate, looking west over the pool. */
 export const START = { x: 10.5, z: 1.2, yaw: -Math.PI / 2 };
 
+/**
+ * The nursery: a small bed of turned earth just outside the gate, south of the
+ * path, where plants she is not ready to place can wait. They stay small there.
+ */
+export const NURSERY = { x: 20.3, z: 8.2, hx: 1.8, hz: 1.3 };
+export function inNursery(x, z, margin = 0) {
+  return Math.abs(x - NURSERY.x) < NURSERY.hx - margin && Math.abs(z - NURSERY.z) < NURSERY.hz - margin;
+}
+
 /** The edge of what she can walk: an ellipse round the garden, a little longer east-west. */
 export const BOUNDS = { rx: 125, rz: 115, cx: -5, cz: 0 };
 
