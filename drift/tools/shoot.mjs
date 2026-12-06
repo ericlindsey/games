@@ -36,6 +36,8 @@ export const VIEWS = [
   { name: 'overview', hash: '', eval: "drift.start(); drift.sector(4); drift.freeze(); drift.game.player.shields = 40; drift.view([0, 700, 300], [0, 0, -1100])", wait: 1500 },
   // off-screen drones near and far: edge arrows sized by distance
   { name: 'arrows', hash: '', eval: DEMO + "; { const g = drift.game, P = g.player.pos; [[120, 0, 40], [-1600, 200, 300], [500, -500, 200]].forEach(([x, y, z], i) => { const d = g.drones[i]; d.pos.set(P.x + x, P.y + y, P.z + z); d.mesh.position.copy(d.pos); }); }" },
+  // velocity, ring and gate all off screen: their edge arrows must read apart
+  { name: 'edge-kinds', hash: '#drag=0&sideDrag=0&turnLag=0.25', eval: "drift.start(); drift.freeze(); drift.game.clearDrones(); for (const t of drift.game.level.targets) drift.game.destroyTarget(t); drift.game.cleared = true; drift.game.level.setGateOpen(true); drift.view([0, 0, -700], [400, 300, -900]); drift.game.player.shields = 30; drift.game.player.vel.set(-60, -10, 40)", wait: 1500 },
   { name: 'phone-portrait', device: 'iPhone 13', hash: '', eval: DEMO },
   // the long sector-clear message must wrap, not run off a narrow screen
   { name: 'phone-clear', device: 'iPhone 13', hash: '', eval: "drift.start(); drift.freeze(); drift.game.say('Sector clear: fly back out through the gate', 4); drift.hold()" },

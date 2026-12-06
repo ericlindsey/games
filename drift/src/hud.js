@@ -36,23 +36,56 @@ export class Hud {
   }
 
   /** Arrow at the screen's edge pointing toward an off-screen projected point. */
-  edgeArrow(scr, color, size = 1) {
+  /**
+   * An arrow at the screen edge pointing toward something off screen.
+   * `icon` adds a small symbol just inside the arrow, so different kinds read
+   * apart at a glance: 'velocity' (no filled arrow: the ⊕ prograde symbol and an
+   * open chevron), 'ring' (a +), 'gate' (a circle).
+   */
+  edgeArrow(scr, color, size = 1, icon = null) {
     const { g, w, h } = this;
     let ax = scr.cx, ay = -scr.cy;
     if (Math.hypot(ax, ay) < 1e-3) ay = 1;
     const l = Math.hypot(ax, ay);
     ax /= l; ay /= l;
-    const rx = w / 2 - 28, ry = h / 2 - 28;
+    // keep below the readouts along the top (taller on a narrow screen, where they stack)
+    const top = (this.safeTop || 0) + (w < 500 ? 112 : 72);
+    const rx = w / 2 - 28, ry = ay < 0 ? h / 2 - top : h / 2 - 28;
     const t = 1 / Math.sqrt((ax * ax) / (rx * rx) + (ay * ay) / (ry * ry));
     g.save();
     g.translate(w / 2 + ax * t, h / 2 + ay * t);
     g.rotate(Math.atan2(ay, ax));
     g.scale(size, size);
-    g.fillStyle = color;
+    g.fillStyle = g.strokeStyle = color;
+    g.lineWidth = 1.8 / size;
+    if (icon === 'velocity') {
+      // open chevron, then the prograde symbol (kept upright) inside it
+      g.beginPath();
+      g.moveTo(2, -9); g.lineTo(12, 0); g.lineTo(2, 9);
+      g.stroke();
+      g.translate(-10, 0);
+      g.rotate(-Math.atan2(ay, ax));
+      g.beginPath();
+      g.arc(0, 0, 6, 0, Math.PI * 2);
+      g.moveTo(-6, 0); g.lineTo(-11, 0);
+      g.moveTo(6, 0); g.lineTo(11, 0);
+      g.moveTo(0, -6); g.lineTo(0, -10);
+      g.stroke();
+      g.restore();
+      return;
+    }
     g.beginPath();
     g.moveTo(12, 0); g.lineTo(-6, -8); g.lineTo(-2, 0); g.lineTo(-6, 8);
     g.closePath();
     g.fill();
+    if (icon) {
+      g.translate(-16, 0);
+      g.rotate(-Math.atan2(ay, ax));
+      g.beginPath();
+      if (icon === 'ring') { g.moveTo(-5, 0); g.lineTo(5, 0); g.moveTo(0, -5); g.lineTo(0, 5); }
+      else if (icon === 'gate') g.arc(0, 0, 5.5, 0, Math.PI * 2);
+      g.stroke();
+    }
     g.restore();
   }
 
@@ -81,6 +114,7 @@ export class Hud {
 
   draw(game, input, info) {
     const { g, w, h } = this;
+    this.safeTop = info.safeTop || 0;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, w, h);
     const P = game.player;
@@ -174,7 +208,7 @@ export class Hud {
       g.moveTo(pro.x, pro.y - 8); g.lineTo(pro.x, pro.y - 14);
       g.stroke();
     }
-    else if (sp > 3) this.edgeArrow(pro, 'rgba(184,255,122,0.8)', 0.8);
+    else if (sp > 3) this.edgeArrow(pro, 'rgba(184,255,122,0.9)', 1, 'velocity');
     const retro = this.project(this._v.copy(P.pos).addScaledVector(P.vel, -1000 / sp));
     if (this.onScreen(retro, 10)) {
       g.strokeStyle = '#b8ff7a';
@@ -243,7 +277,7 @@ export class Hud {
         g.stroke();
         if (ready) g.fillText(`${Math.round(dist)} m`, scr.x, scr.y + rr + 18);
       } else if (ready && low) {
-        this.edgeArrow(scr, 'rgba(125,255,176,0.8)', 0.8 * this.arrow(dist));
+        this.edgeArrow(scr, 'rgba(125,255,176,0.8)', 0.8 * this.arrow(dist), 'ring');
       }
     }
     // the gate
@@ -261,7 +295,7 @@ export class Hud {
         g.fillText(`gate ${Math.round(dist)} m`, scr.x, scr.y + rr + 14);
       }
     } else if (gt.open) {
-      this.edgeArrow(scr, GREEN, 1.2 * Math.max(0.7, this.near(dist)));
+      this.edgeArrow(scr, GREEN, 1.2 * Math.max(0.7, this.near(dist)), 'gate');
     }
   }
 
