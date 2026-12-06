@@ -166,7 +166,9 @@ export async function start(canvas, opts = {}) {
     }
     for (const p of state.plants) {
       const g = G.growthOf(state, p);
-      want.set('p' + p.n, { id: p.id, x: p.x, z: p.z, rot: p.rot, variant: p.variant, stage: stageOf(g), wild: false, plant: p, g, scale: youngScale(p.id, p.variant, stageOf(g), g) });
+      // each of hers grown from its own seed (16 shapes a kind, not the wild's four)
+      const v = (p.variant ?? 0) + 4 * (((p.n * 2654435761) >>> 0) % 4);
+      want.set('p' + p.n, { id: p.id, x: p.x, z: p.z, rot: p.rot, variant: v, stage: stageOf(g), wild: false, plant: p, g, scale: youngScale(p.id, v, stageOf(g), g) });
     }
     for (const [k, it] of gItems) if (!want.has(k)) { garden.remove(it); gItems.delete(k); }
     for (const [k, w] of want) {

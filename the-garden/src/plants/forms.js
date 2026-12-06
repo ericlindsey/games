@@ -150,7 +150,7 @@ function scapeFrom(b, sp, base, lean, len, open) {
 
 /** Leaves from the crown in a spiral, outer ones lying flatter, with stalks of flowers. */
 function rosette(b, sp, g) {
-  const P = sp.p, k = sizeOf(g), n = Math.max(3, Math.round(P.leaves * (0.3 + 0.7 * g))), col = leafCols(P, b);
+  const P = sp.p, k = sizeOf(g), n = Math.max(3, Math.round(P.leaves * (0.3 + 0.7 * g) * b.dense)), col = leafCols(P, b);
   b.ao = (x, y, z) => 0.62 + 0.38 * Math.min(1, Math.hypot(x, z) / (sp.size[1] * 0.4 * k) + y / Math.max(0.05, sp.size[0] * k));
   for (let i = 0; i < n; i++) {
     const outer = 1 - i / n, az = i * GOLD + b.j(0.2);
@@ -178,10 +178,10 @@ function herb(b, sp, g) {
   const P = sp.p;
   if (P.mound) return mound(b, sp, g);
   const k = sizeOf(g), col = leafCols(P, b), H = (P.stemLen ?? sp.size[0]) * k;
-  const stems = Math.max(1, Math.round(P.stems * (0.35 + 0.65 * g)));
+  const stems = Math.max(1, Math.round(P.stems * (0.35 + 0.65 * g) * b.dense));
   b.ao = (x, y, z) => 0.55 + 0.45 * Math.min(1, y / Math.max(0.05, H) * 1.3 + Math.hypot(x, z) / Math.max(0.05, sp.size[1] * k * 0.6) * 0.4);
   if (P.basal) { // a ring of leaves at the foot
-    const n = Math.round(P.basal * (0.4 + 0.6 * g));
+    const n = Math.round(P.basal * (0.4 + 0.6 * g) * b.dense);
     for (let i = 0; i < n; i++) {
       const az = i * GOLD, dir = dirFrom(1.1 + b.j(0.2), az), len = P.leafLen * 1.3 * k;
       const pts = stemPath(b, [0, 0, 0], dirFrom(0.7, az), len * 0.6, 2, { r0: 0.002, r1: 0.0015, droop: 0.3, flex1: 0.01 });
@@ -231,7 +231,7 @@ function leafNodes(b, P, pts, nodes, t0, t1, az, k, col, shrinkBy) {
  */
 function mound(b, sp, g) {
   const P = sp.p, k = sizeOf(g), col = leafCols(P, b), H = sp.size[0] * k, W = sp.size[1] * k;
-  const shoots = Math.max(2, Math.round(P.stems * (0.3 + 0.7 * g)));
+  const shoots = Math.max(2, Math.round(P.stems * (0.3 + 0.7 * g) * b.dense));
   const leafyH = H * (P.leafy ?? 0.5);
   b.ao = (x, y, z) => {
     const d = Math.hypot(x / Math.max(0.03, W * 0.5), (y - leafyH * 0.4) / Math.max(0.03, leafyH * 0.7), z / Math.max(0.03, W * 0.5));
@@ -281,7 +281,7 @@ function mound(b, sp, g) {
 
 /** Strap leaves arching from a bulb, and stalks of flowers. */
 function bulb(b, sp, g) {
-  const P = sp.p, k = sizeOf(g), col = leafCols(P, b), n = Math.max(2, Math.round(P.leaves * (0.4 + 0.6 * g)));
+  const P = sp.p, k = sizeOf(g), col = leafCols(P, b), n = Math.max(2, Math.round(P.leaves * (0.4 + 0.6 * g) * b.dense));
   b.ao = (x, y, z) => 0.6 + 0.4 * Math.min(1, y / Math.max(0.05, P.leafLen * k * 0.6));
   for (let i = 0; i < n; i++) {
     const az = i * GOLD + b.j(0.3), tilt = 0.15 + b.r(0, 0.45), len = P.leafLen * k * b.r(0.7, 1.1);
@@ -310,7 +310,7 @@ function lily(b, sp, g) {
   b.ao = (x, y) => 0.6 + 0.4 * Math.min(1, y / Math.max(0.05, H * 0.5));
   const pts = stemPath(b, [0, 0, 0], [b.j(0.08), 1, b.j(0.08)], H, 8, { r0: 0.005 * Math.max(0.6, k), r1: 0.003, up: 0.6, wobble: 0.02, flex1: H * 0.06 });
   b.tube(pts, { group: 'leaf', cell: 'stem', color: col.base, color2: col.tip, sides: 4 });
-  const n = Math.round((P.whorled ? 5 : 22) * (0.4 + 0.6 * g));
+  const n = Math.round((P.whorled ? 5 : 22) * (0.4 + 0.6 * g) * b.dense);
   for (let i = 0; i < n; i++) {
     const t = 0.05 + 0.7 * i / n, at = pathAt(pts, t);
     const per = P.whorled ? 6 : 1;
@@ -337,7 +337,7 @@ function lily(b, sp, g) {
 
 /** Iris: fans of flat swords, and flowering stems. */
 function iris(b, sp, g) {
-  const P = sp.p, k = sizeOf(g), col = leafCols(P, b), fans = Math.max(1, Math.round(P.fans * (0.4 + 0.6 * g)));
+  const P = sp.p, k = sizeOf(g), col = leafCols(P, b), fans = Math.max(1, Math.round(P.fans * (0.4 + 0.6 * g) * b.dense));
   b.ao = (x, y) => 0.62 + 0.38 * Math.min(1, y / Math.max(0.05, P.leafLen * k * 0.5));
   for (let f = 0; f < fans; f++) {
     const az = f * GOLD, base = [Math.cos(az) * 0.05 * (f ? 1 : 0), 0, Math.sin(az) * 0.05 * (f ? 1 : 0)];
@@ -365,7 +365,7 @@ function iris(b, sp, g) {
 /** A creeping mat of sprigs (thyme, stonecrop). */
 function mat(b, sp, g) {
   const P = sp.p, k = sizeOf(g), col = leafCols(P, b), R = sp.size[1] / 2 * k;
-  const n = Math.max(6, Math.round(P.sprigs * (0.3 + 0.7 * g) * b.q));
+  const n = Math.max(6, Math.round(P.sprigs * (0.3 + 0.7 * g) * b.q * b.dense));
   b.ao = (x, y, z) => 0.6 + 0.4 * Math.min(1, y / Math.max(0.02, sp.size[0] * k) * 1.2);
   if (P.carpet !== false) { // a low woven carpet under the sprigs, so the mat reads close
     for (let i = 0; i < 5; i++) {
@@ -393,7 +393,7 @@ function mat(b, sp, g) {
 /** Saxifrage: tight rosettes in a cushion, and fine stalks of tiny stars. */
 function cushion(b, sp, g) {
   const P = sp.p, k = sizeOf(g), col = leafCols(P, b), R = sp.size[1] / 2 * k;
-  const nr = Math.max(1, Math.round(P.rosettes * (0.3 + 0.7 * g)));
+  const nr = Math.max(1, Math.round(P.rosettes * (0.3 + 0.7 * g) * b.dense));
   b.ao = (x, y) => 0.65 + 0.35 * Math.min(1, y / 0.03);
   for (let r = 0; r < nr; r++) {
     const az = r * GOLD, d0 = r ? Math.sqrt(r / nr) * R * 0.8 : 0, c = [Math.cos(az) * d0, 0.01 * (1 - d0 / Math.max(0.01, R)), Math.sin(az) * d0];
@@ -419,7 +419,7 @@ function cushion(b, sp, g) {
 
 /** Ferns: arching fronds round young fiddleheads. */
 function fern(b, sp, g) {
-  const P = sp.p, k = sizeOf(g), col = leafCols(P, b), n = Math.max(2, Math.round(P.fronds * (0.3 + 0.7 * g)));
+  const P = sp.p, k = sizeOf(g), col = leafCols(P, b), n = Math.max(2, Math.round(P.fronds * (0.3 + 0.7 * g) * b.dense));
   b.ao = (x, y, z) => 0.5 + 0.5 * Math.min(1, Math.hypot(x, z) / Math.max(0.05, P.len * k * 0.6) + y / Math.max(0.05, P.len * k));
   for (let i = 0; i < n; i++) {
     const az = i * GOLD + b.j(0.2), tilt = 0.35 + b.r(0, 0.45), d = dirFrom(tilt, az), len = P.len * k * b.r(0.75, 1.1);
@@ -434,7 +434,7 @@ function fern(b, sp, g) {
 
 /** A tussock of coarse blades with nodding seed heads. */
 function grass(b, sp, g) {
-  const P = sp.p, k = sizeOf(g), col = leafCols(P, b), n = Math.max(4, Math.round(P.blades * (0.3 + 0.7 * g)));
+  const P = sp.p, k = sizeOf(g), col = leafCols(P, b), n = Math.max(4, Math.round(P.blades * (0.3 + 0.7 * g) * b.dense));
   b.ao = (x, y) => 0.55 + 0.45 * Math.min(1, y / Math.max(0.05, P.len * k * 0.7));
   for (let i = 0; i < n; i++) {
     const az = i * GOLD, d = dirFrom(0.1 + b.r(0, 0.5), az), len = P.len * k * b.r(0.6, 1.1);
@@ -450,7 +450,7 @@ function grass(b, sp, g) {
 
 /** Ivy over the ground: runners with leaves turned up to the light. */
 function ivy(b, sp, g) {
-  const P = sp.p, col = leafCols(P, b), R = sp.size[1] / 2 * (0.3 + 0.7 * g), n = Math.max(3, Math.round(P.runners * (0.3 + 0.7 * g)));
+  const P = sp.p, col = leafCols(P, b), R = sp.size[1] / 2 * (0.3 + 0.7 * g), n = Math.max(3, Math.round(P.runners * (0.3 + 0.7 * g) * b.dense));
   b.ao = (x, y, z) => 0.6 + 0.4 * Math.min(1, y / 0.15);
   for (let i = 0; i < n; i++) {
     const az = i * GOLD, len = R * b.r(0.6, 1.1);
@@ -584,7 +584,7 @@ function shrub(b, sp, g) {
   for (const tw of twigs) {
     const L = tw.reduce((s, q, i) => i ? s + v3.len(v3.sub(q.p, tw[i - 1].p)) : 0, 0);
     if (tw[0].r > 0.02 * Math.max(1, H / 3)) continue; // not on the thick stems
-    const nL = Math.round(L * P.leafDensity * (0.5 + 0.5 * g) * b.q);
+    const nL = Math.round(L * P.leafDensity * (0.5 + 0.5 * g) * b.q * b.dense);
     for (let i = 0; i < nL; i++) {
       const t0 = P.leafMode === 'card' ? 0.3 : 0.15, t = t0 + (1 - t0) * (i + b.rand()) / nL, at = pathAt(tw, t);
       if (dead && b.rand() < dead * (1 - at.p[1] / H)) continue; // the old rose: bare, dead wood inside
@@ -649,7 +649,7 @@ function broadTree(b, sp, g) {
   for (const tw of twigs) {
     if (tw[0].r > r0 * 0.35) continue;
     const L = tw.reduce((s, q, i) => i ? s + v3.len(v3.sub(q.p, tw[i - 1].p)) : 0, 0);
-    const n = Math.max(1, Math.round(L / (cardL * 0.42) * b.q));
+    const n = Math.max(1, Math.round(L / (cardL * 0.42) * b.q * b.dense));
     for (let i = 0; i < n; i++) {
       const at = pathAt(tw, 0.35 + 0.65 * (i + b.rand()) / n);
       const out = v3.norm([at.p[0], (at.p[1] - cy) * 0.8, at.p[2]]);
@@ -720,7 +720,7 @@ function conifer(b, sp, g) {
         const pitch = type === 'larch' ? 0.05 - 0.15 * (1 - t) : 0.12 - 0.3 * (1 - t);
         const len = reach * b.r(0.8, 1.15);
         const pts = bough(at.p, v3.norm([Math.cos(az), pitch, Math.sin(az)]), len, Math.max(0.01, r0 * 0.2 * Math.pow(1 - t, 0.6)), type === 'larch' ? 0.35 : 0.25, 0.35);
-        const n = Math.max(2, Math.round(len * (type === 'larch' ? 3.0 : 2.4) * b.q));
+        const n = Math.max(2, Math.round(len * (type === 'larch' ? 3.0 : 2.4) * b.q * b.dense));
         for (let j = 0; j < n; j++) {
           const f = 0.15 + 0.85 * (j + 0.5) / n, q = pathAt(pts, f), sd = horiz(q.d), side = j % 2 ? 1 : -1;
           if (type === 'fir') { // flat sprays fanning off the bough, overlapping
@@ -751,7 +751,7 @@ function conifer(b, sp, g) {
         bough(at.p, v3.norm([Math.cos(az) * 0.35, 1, Math.sin(az) * 0.35]), prof(t) * 1.8 + 0.3, r0 * 0.15 * (1 - t), 0, 0.2, false);
       }
     }
-    const n = Math.round(H * W * 15 * b.q);
+    const n = Math.round(H * W * 15 * b.q * b.dense);
     for (let i = 0; i < n; i++) {
       const t = Math.pow(b.rand(), 0.85) * 0.98, y = clear + t * (H - clear), az = b.r(0, 6.28), rr = prof(t) * b.r(0.7, 1.05);
       const p = [Math.cos(az) * rr, y, Math.sin(az) * rr], out = v3.norm([Math.cos(az), 0.3, Math.sin(az)]);
@@ -776,7 +776,7 @@ function conifer(b, sp, g) {
         }
         for (const lb of limbs) {
           const ll = lb.reduce((s2, q, m) => m ? s2 + v3.len(v3.sub(q.p, lb[m - 1].p)) : 0, 0);
-          const pads = Math.max(2, Math.round(ll * 2.6 * b.q));
+          const pads = Math.max(2, Math.round(ll * 2.6 * b.q * b.dense));
           for (let j = 0; j < pads; j++) {
             const f = 0.25 + 0.75 * (j + b.rand()) / pads, q = pathAt(lb, f), sd = horiz(q.d);
             const p = v3.add(q.p, v3.add(v3.mul(sd, b.j(1.1)), [0, 0.15 + b.r(0, 0.9) * cardK, 0]));
@@ -799,7 +799,7 @@ function conifer(b, sp, g) {
       for (let j = 0; j < 5; j++) { // branches spreading level under the canopy
         const a2 = az + (j - 2) * 0.6, d2 = v3.norm([Math.cos(a2), 0.18, Math.sin(a2)]);
         const br = bough(pathAt(limb, 0.75 + j * 0.05).p, d2, W * 0.3 * b.r(0.7, 1.1), r0 * 0.12, 0, 0.15);
-        const n = Math.round(6 * b.q);
+        const n = Math.round(6 * b.q * b.dense);
         for (let m = 0; m < n; m++) {
           const q = pathAt(br, 0.25 + 0.75 * m / n), L = b.r(1.6, 2.4) * cardK;
           const dd = v3.norm([b.j(1), 0.45 + b.r(0, 0.4), b.j(1)]);

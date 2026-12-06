@@ -34,7 +34,7 @@ export function startGallery(canvas, which) {
   ground.receiveShadow = true;
   scene.add(ground);
   const mats = plantMaterials({ atlasCell: 256, anisotropy: 8, alphaToCoverage: true });
-  const items = [];
+  const items = [], wild = !new URLSearchParams(location.search).has('garden'); // &garden: as she grows them
   let look = [0, 2, 6, 0, 0.4, 0];
   if (which === 'trees') {
     const trees = SPECIES_IDS.filter((id) => SPECIES[id].kind === 'tree');
@@ -43,14 +43,14 @@ export function startGallery(canvas, which) {
     sun.shadow.camera.left = -120; sun.shadow.camera.right = 120; sun.shadow.camera.top = 60; sun.shadow.camera.bottom = -60;
     sun.position.set(60, 80, 50);
   } else if (which && SPECIES[which]) {
-    STAGES.forEach((g, s) => items.push({ geo: plantGeometry(which, 0, s), x: (s - 2.5) * Math.max(0.5, SPECIES[which].size[1] * 1.1), y: 0, z: 0 }));
-    for (let v = 1; v < 4; v++) items.push({ geo: plantGeometry(which, v, 5), x: (v - 2) * Math.max(0.5, SPECIES[which].size[1] * 1.1), y: 0, z: -Math.max(0.6, SPECIES[which].size[1] * 1.3) });
+    STAGES.forEach((g, s) => items.push({ geo: plantGeometry(which, 0, s, wild), x: (s - 2.5) * Math.max(0.5, SPECIES[which].size[1] * 1.1), y: 0, z: 0 }));
+    for (let v = 1; v < 4; v++) items.push({ geo: plantGeometry(which, v, 5, wild), x: (v - 2) * Math.max(0.5, SPECIES[which].size[1] * 1.1), y: 0, z: -Math.max(0.6, SPECIES[which].size[1] * 1.3) });
     const s = Math.max(0.4, SPECIES[which].size[0], SPECIES[which].size[1]);
     look = [0, s * 0.9, s * 3.2, 0, s * 0.35, 0];
   } else {
     const ids = SPECIES_IDS.filter((id) => SPECIES[id].kind !== 'tree' && SPECIES[id].form !== 'waterlily' && (!which || which === 'all' || SPECIES[id].kind === which));
     const cols = 8;
-    ids.forEach((id, i) => items.push({ geo: plantGeometry(id, 0, 5), x: (i % cols - (cols - 1) / 2) * 1.6, y: 0, z: Math.floor(i / cols) * -1.8 }));
+    ids.forEach((id, i) => items.push({ geo: plantGeometry(id, 0, 5, wild), x: (i % cols - (cols - 1) / 2) * 1.6, y: 0, z: Math.floor(i / cols) * -1.8 }));
     look = [0, 4.5, 7, 0, 0, -4];
   }
   const merged = mergePlants(items);

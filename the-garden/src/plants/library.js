@@ -21,15 +21,22 @@ export function plantGeometry(id, variant, stage, wild = true) {
   const key = id + '|' + variant + '|' + stage + '|' + (wild ? 1 : 0);
   let geo = cache.get(key);
   if (geo) return geo;
+  geo = buildPlant(id, variant, stage, wild);
+  cache.set(key, geo);
+  return geo;
+}
+
+/** The same, built fresh and not kept (for a one-off use such as an icon). */
+export function buildPlant(id, variant, stage, wild = true) {
   const sp = SPECIES[id];
   if (!sp) throw new Error('no species ' + id);
   let g = STAGES[stage];
   if (sp.kind === 'tree' && !wild) g *= SAPLING_CAP; // a tree grown in the garden stays young in this life
   const b = new Builder(hashStr(id) + variant * 1013 + stage * 7, detail);
+  if (!wild) { b.leafK = 1.25; b.flowerK = 1.3; b.dense = 1.35; } // hers, tended: fuller than the wild
+  else if (sp.kind !== 'tree') { b.leafK = 1.1; b.flowerK = 1.15; }
   FORMS[sp.form](b, sp, g);
-  geo = b.build();
-  cache.set(key, geo);
-  return geo;
+  return b.build();
 }
 
 const heights = new Map();
@@ -50,7 +57,8 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 const _n = new THREE.Matrix3(), _v = new THREE.Vector3();
 
 /**
- * Merge placed plants into geometries. `items`: [{ geo: { wood, leaf }, x, y, z, rot, scale }].
+ * Merge placed plants into geometries. `items`: [{ geo: { wood, leaf }, x, y, z, rot, scale, stretch }]
+ * (`stretch` scales the height alone).
  * Positions become world space (so wind phases differ plant to plant).
  */
 export function mergePlants(items) {
@@ -67,7 +75,7 @@ export function mergePlants(items) {
       if (!g) continue;
       _q.setFromAxisAngle(_y, it.rot ?? 0);
       const s = it.scale ?? 1;
-      _m.compose(_p.set(it.x, it.y, it.z), _q, _s.set(s, s, s));
+      _m.compose(_p.set(it.x, it.y, it.z), _q, _s.set(s, s * (it.stretch ?? 1), s));
       _n.getNormalMatrix(_m);
       const P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv.array, C = g.attributes.color.array, W = g.attributes.wind.array, I = g.index.array;
       const n = g.attributes.position.count, tint = it.tint;

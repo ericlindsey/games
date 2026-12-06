@@ -72,7 +72,10 @@ export class PlantLayer {
     const list = [];
     for (const it of c.items) {
       if (it.hidden) continue;
-      list.push({ geo: plantGeometry(it.id, it.variant, it.stage, it.wild !== false), x: it.x, y: it.y, z: it.z, rot: it.rot, scale: it.scale, tint: it.tint });
+      // no two alike: each a little taller or shorter than the next, by where it
+      // stands (not where far plants are photographs, which must match)
+      const stretch = this.imp ? 1 : 1 + 0.09 * Math.sin(it.x * 12.9898 + it.z * 78.233) * Math.cos(it.x * 4.1 - it.z * 7.7);
+      list.push({ geo: plantGeometry(it.id, it.variant, it.stage, it.wild !== false), x: it.x, y: it.y, z: it.z, rot: it.rot, scale: it.scale, tint: it.tint, stretch });
     }
     if (list.length) {
       const merged = mergePlants(list);
