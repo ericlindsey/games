@@ -35,7 +35,7 @@ hollows). All text in the game is our own.
   the west with the river shining, the White Mountains and the City's glint;
   wooded hills north and south; the Ephel Dúath far in the east.
 
-## Status (0.1.0)
+## Status (0.1.1)
 
 Built:
 - 60 species generated in code: herbs, flowers, ferns, shrubs, trees, weeds and

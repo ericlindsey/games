@@ -110,7 +110,9 @@ const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 300000
 
   // the herbal opens
   await page.click('[data-panel="herbal"]');
-  check(await page.evaluate(() => document.getElementById('herbal').style.display === 'flex' && document.querySelectorAll('.hb').length > 30), 'the herbal lists the plants');
+  // it lists what she knows (a row each) and sums up the rest
+  const hb = await page.evaluate(() => ({ open: document.getElementById('herbal').style.display === 'flex', rows: document.querySelectorAll('#herbal .hb').length, known: Object.keys(garden.state().herbal).length, rest: /more to find/.test(document.getElementById('herbal').textContent) }));
+  check(hb.open && hb.rows > 0 && hb.rows === hb.known && hb.rest, 'the herbal lists the plants she knows: ' + JSON.stringify(hb));
   await shot(page, 'herbal');
   await page.click('#herbal [data-close]');
 
