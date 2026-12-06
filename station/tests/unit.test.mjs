@@ -134,11 +134,11 @@ test('free flight is a straight line in the inertial frame', () => {
   near(P.e[0], c * X - s * Y, 1e-6); near(P.e[1], s * X + c * Y, 1e-6);
 });
 
-test('the hub is nearly weightless', () => {
-  for (const over of [{}, { diameter: 4000, width: 300, deck: 60 }, { diameter: 200, width: 30, deck: 6 }]) {
+test('the hub is nearly weightless (on small rings it keeps a minimum size for the lifts)', () => {
+  for (const [over, most] of [[{}, 0.031], [{ diameter: 4000, width: 300, deck: 60 }, 0.031], [{ diameter: 1000 }, 0.031], [{ diameter: 200, width: 30, deck: 6 }, 0.08]]) {
     const L = computeLayout({ ...defaults(), ...over });
     assert.ok(L.spokeN > 0);
-    assert.ok(L.hubR / L.R <= 0.031, `hub at ${(L.hubR / L.R).toFixed(3)} g per g`);
+    assert.ok(L.hubR / L.R <= most, `hub at ${(L.hubR / L.R).toFixed(3)} g per g`);
   }
 });
 
@@ -185,9 +185,11 @@ test('Ride while the lift moves toggles express; both cars of the pair go expres
 
 test('walking from the deck into either car of a pair', () => {
   const p = defaults(), L = computeLayout(p), w = spinFor(L.R, 1).omega, cars = makeCars(L);
+  // the doors are at the cars' ±z ends: walk up to one along the axis, from the boulevard side
   const walkIn = (j) => {
-    const P = makePlayer(L, -(L.shaftHalf + 1.5) / L.R, cars[j].zc);
-    for (let i = 0; i < 240 && P.surf.type !== 'car'; i++) stepPlayer(L, cars, P, w, { walk: [0, 1.4, 0] }, 1 / 60);   // spinward at θ = 0 is +y
+    const toward = -Math.sign(cars[j].zc);
+    const P = makePlayer(L, 0, cars[j].zc - toward * (L.shaftHalf + 1.5));
+    for (let i = 0; i < 240 && P.surf.type !== 'car'; i++) stepPlayer(L, cars, P, w, { walk: [0, 0, 1.4 * toward] }, 1 / 60);
     return P.surf;
   };
   assert.deepEqual(walkIn(0), { type: 'car', c: 0 });
@@ -218,30 +220,44 @@ test('at the hub a car stands flush with its wall: walk out through its doors an
   const P = makePlayer(L, 0, 0);
   P.e = [L.hubR - EYE, 0, cars[1].zc]; P.surf = { type: 'car', c: 1 };
   const walk = (vy, vz, secs) => { for (let t = 0; t < secs; t += 1 / 60) stepPlayer(L, cars, P, w, { walk: [0, vy, vz] }, 1 / 60); };
-  walk(1.2, 0, 3);
-  assert.equal(P.surf.type, 'hub', 'out through the door');
+  // the doors are at either end along the axis: out of one, back in, out of the other
+  walk(0, 1.2, 3);
+  assert.equal(P.surf.type, 'hub', 'out through the +z door');
   near(Math.hypot(P.e[0], P.e[1]), L.hubR - EYE, 1e-6);
-  walk(-1.2, 0, 3);
+  walk(0, -1.2, 2.2);
   assert.deepEqual(P.surf, { type: 'car', c: 1 }, 'and back in');
-  // its glass sides keep you out: from the hub beside the car, walking at it along the axis
-  P.e = [L.hubR - EYE, 0, cars[1].zc + L.shaftHalf + 1]; P.surf = { type: 'hub' };
   walk(0, -1.2, 3);
-  assert.equal(P.surf.type, 'hub');
-  assert.ok(P.e[2] - cars[1].zc >= L.shaftHalf, 'stopped at the car');
-  // the other shaft's opening (its car is down at the deck) has a rail round it
-  P.e = [L.hubR - EYE, -(L.shaftHalf + 1), cars[0].zc]; P.surf = { type: 'hub' };
+  assert.equal(P.surf.type, 'hub', 'out through the −z door');
+  // its glass sides keep you out: from the hub beside the car, walking at it round the hub
+  P.e = [L.hubR - EYE, -(L.shaftHalf + 1), cars[1].zc]; P.surf = { type: 'hub' };
   walk(1.2, 0, 3);
   assert.equal(P.surf.type, 'hub');
-  assert.ok(P.e[1] <= -L.shaftHalf, 'stopped at the rail');
+  assert.ok(P.e[1] <= -L.shaftHalf, 'stopped at the car');
+  // the other shaft's opening (its car is down at the deck) is glazed over: walk across it
+  P.e = [L.hubR - EYE, -(L.shaftHalf + 1), cars[0].zc]; P.surf = { type: 'hub' };
+  walk(1.2, 0, 4);
+  assert.equal(P.surf.type, 'hub');
+  assert.ok(P.e[1] >= L.shaftHalf, 'across the glass');
+  near(Math.hypot(P.e[0], P.e[1]), L.hubR - EYE, 1e-6);
+});
+
+test('the hub is big enough that cars standing in it keep clear of each other', () => {
+  for (const over of [{}, { diameter: 40, width: 10, deck: 4, gravity: 0.3 }, { diameter: 200, width: 30, deck: 6 }, { diameter: 334, width: 60, deck: 15 }, { diameter: 1000 }]) {
+    const L = computeLayout({ ...defaults(), ...over });
+    assert.ok(L.spokeN > 0);
+    const gap = 2 * (L.hubR - L.carH) * Math.sin(Math.PI / L.spokeN) - 2 * L.carHalf;   // between neighbouring cars' tops
+    assert.ok(gap >= 3 - 1e-9, `${gap.toFixed(2)} m between the cars' tops`);
+  }
 });
 
 test('floating into a car in the hub from the side: its glass stops you', () => {
   const p = defaults(), L = computeLayout(p), w = spinFor(L.R, 1).omega, cars = makeCars(L);
   const P = makePlayer(L, 0, 0);
-  P.e = [L.hubR - 1.5, 0, cars[1].zc + 6]; P.v = [0, 0, -1]; P.air = true;   // drifting along the axis at the car's middle height
+  P.e = [L.hubR - 1.5, -6, cars[1].zc]; P.v = [0, 1, 0]; P.air = true;   // drifting round the hub at the car's middle height, at its side
   for (let i = 0; i < 600 && P.air; i++) stepPlayer(L, cars, P, w, { walk: [0, 0, 0] }, 1 / 60);
   assert.notEqual(P.surf.type, 'car');
-  assert.ok(P.e[2] - cars[1].zc >= L.carHalf, `still outside it (${(P.e[2] - cars[1].zc).toFixed(2)} m from its middle)`);
+  const q = Math.abs(P.e[1]);
+  assert.ok(q >= L.carHalf || Math.abs(P.e[2] - cars[1].zc) >= L.carHalf, 'still outside it');
 });
 
 test('towns: buildings fit between boulevard and walls, under the ceiling, and no trees grow in them', () => {

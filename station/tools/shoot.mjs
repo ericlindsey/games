@@ -36,6 +36,7 @@ export const VIEWS = [
   { name: 'town-outside', hash: '#view=outside&diameter=300&width=60&deck=15&warp=0', eval: "station.spin = 0; station.outside.zoom = 0.3; station.outside.yaw = 0.3; station.outside.pitch = 1.15" },
   { name: 'plaza-window', hash: '#warp=0', eval: "station.goTo('lift'); station.player.surf = { type: 'floor' }; station.player.e[2] = 40; station.look(0, 12); station.spin = station.spinForHighest('sun') - 0.6" },
   { name: 'float', hash: '#warp=0', eval: "station.goTo('float'); " + SUNNY },
+  { name: 'garden', hash: '#warp=0', eval: "station.goTo('hub'); station.player.surf = { type: 'hub' }; const a = Math.PI / 12; const r = station.layout.hubR - 1.6; station.player.e = [r * Math.cos(a - 0.08), r * Math.sin(a - 0.08), 5]; station.look(20, -20); station.spin = station.spinForHighest('sun') - 0.6" },
 ];
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {

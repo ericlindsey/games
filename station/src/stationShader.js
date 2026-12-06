@@ -746,6 +746,16 @@ void main() {
         triplanar(uAlbB, uNrmB, p, Ng, uSizeB, 1.0, tx, N);
         alb = tx.rgb; rough = tx.a;
         if (capGlass(p, 0.25)) { alb = vec3(0.05, 0.055, 0.06); rough = 0.35; metal = 0.8; N = Ng; }
+        // a ring of lamps round the window, and a painted docking target round the hatch
+        float rr = length(p.xy), ring = uHubR * 0.88;
+        float aa = angOf(p.xy) * ring;
+        float nL = max(12.0, floor(TAU * ring / 2.0));
+        float cellL = TAU * ring / nL;
+        vec2 dl = vec2(mod(aa, cellL) - 0.5 * cellL, rr - ring);
+        emis += vec3(1.0, 0.9, 0.75) * (1.0 - smoothstep(0.12, 0.12 + px, length(dl))) * (0.3 + uCabin * 3.0);
+        float hatch = max(1.2, uHubR * 0.16);
+        float tgt = (1.0 - smoothstep(0.08, 0.08 + px, abs(rr - hatch - 0.35))) * step(0.5, fract(angOf(p.xy) * 4.0 / TAU));
+        alb = mix(alb, vec3(0.75, 0.55, 0.1), tgt);
       } else {
         vec2 uv = vec2(arcM(p.xy, uHubR, uSizeB), p.z);
         tx = samp(uAlbB, uv, dux, duy, uSizeB);
@@ -757,7 +767,49 @@ void main() {
         emis = vec3(1.0, 0.95, 0.88) * (1.0 - smoothstep(0.25, 0.25 + px, d4)) * (0.2 + uCabin * 3.0);
         float rail = lines(p.z, 8.0, 0.05, px);                     // handrail rings every 8 m
         alb = mix(alb, vec3(0.7, 0.45, 0.1), rail);
-        if (inShaft(p, 0.35)) { alb = vec3(0.6, 0.42, 0.08); rough = 0.4; metal = 0.5; N = Ng; }   // painted collar round each lift
+        if (uSpokeN > 0.5) {
+          float ks;
+          float sH = spokeOff(angOf(p.xy), ks) * uHubR;               // arc from the nearest spoke, at the wall
+          float k0 = mod(ks, uSpokeN);
+          vec3 code = 0.55 + 0.4 * cos(TAU * (k0 / uSpokeN + vec3(0.0, 0.33, 0.67)));   // each spoke's colour
+          // garden strips halfway between the spokes, under grow lights, clear of the light strips
+          float spH = TAU * uHubR / uSpokeN;
+          float mid = abs(abs(sH) - 0.5 * spH);
+          float bedW = min(1.4, spH * 0.18);
+          if (mid < bedW && abs(p.z) < uHubHalfL - 1.5 && d4 > 0.6) {
+            vec2 gv = vec2(sH, p.z);
+            vec4 lv = samp(uAlbC, gv * 1.6, dux * 1.6, duy * 1.6, uSizeC);
+            float far = smoothstep(0.08, 0.35, px);                      // fade the fine detail out with distance
+            // planting trays 1.5 m long, plants in clumps, the odd one in fruit or flower
+            float row = fract(p.z / 1.5);
+            float tray = mix(smoothstep(0.0, 0.07, row) * smoothstep(1.0, 0.93, row), 0.9, far);
+            // a plant in each 0.45 m cell: a round head of leaves, a little off-centre, of varied size and green
+            vec2 cg = gv / 0.45;
+            vec2 cell = floor(cg);
+            vec2 jit = vec2(hash12(cell + 3.1), hash12(cell + 7.7)) - 0.5;
+            float rad = 0.28 + 0.14 * hash12(cell + 1.3);
+            float dc = length(fract(cg) - 0.5 - jit * 0.25);
+            float plant = mix(1.0 - smoothstep(rad, rad + px / 0.45 + 0.04, dc), 0.75, far);
+            float shade = mix(0.55 + 0.45 * smoothstep(rad, 0.0, dc), 0.8, far);   // darker towards each head's rim
+            vec3 leaf = mix(vec3(0.07, 0.24, 0.05), vec3(0.3, 0.55, 0.1), hash12(cell)) * (0.35 + 1.3 * lv.g) * shade;
+            float fruit = step(0.9, hash12(cell + 17.0)) * (1.0 - smoothstep(0.08, 0.1, length(fract(cg * 3.0) - 0.5))) * plant * (1.0 - far);
+            leaf = mix(leaf, hash12(cell + 5.0) < 0.5 ? vec3(0.75, 0.16, 0.1) : vec3(0.85, 0.7, 0.15), fruit);
+            leaf = mix(vec3(0.09, 0.07, 0.05), leaf, plant);                  // between them, the dark growing medium
+            float edge = smoothstep(bedW - 0.15, bedW - 0.15 + px, mid);
+            alb = mix(mix(vec3(0.16, 0.13, 0.1), leaf, tray), vec3(0.55, 0.56, 0.58), edge); rough = mix(0.75, 0.4, edge); metal = 0.0;
+            emis += vec3(0.45, 0.2, 0.5) * (0.015 + uCabin * 0.06) * (1.0 - edge) * tray * plant;            // grow light on the leaves
+            emis += vec3(0.9, 0.35, 0.95) * (1.0 - smoothstep(0.04, 0.04 + px, abs(mid - bedW + 0.08))) * (0.2 + uCabin * 1.5);   // the light bars along each edge
+          }
+          // round each lift: a collar in its spoke's colour, and chevrons on the floor
+          // pointing to the doors at the car's ±z ends
+          float across = sH, cz = abs(p.z) - uCarZ;
+          if (inShaft(p, 0.35)) { alb = code * 0.8; rough = 0.4; metal = 0.3; N = Ng; }
+          float v = abs(cz) - uShaftHalf - 0.35;
+          if (abs(across) < 1.0 && v > 0.2 && v < 3.0) {
+            float chev = step(fract((v + abs(across) * 0.7) / 0.9), 0.35);
+            alb = mix(alb, code, chev * 0.9);
+          }
+        } else if (inShaft(p, 0.35)) { alb = vec3(0.6, 0.42, 0.08); rough = 0.4; metal = 0.5; N = Ng; }
       }
       amb = 0.9;
     } else if (uKind == 3) {                            // the hub from outside

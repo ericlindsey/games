@@ -44,16 +44,23 @@ float across it and ride another lift down.
   express, 3× the acceleration, 4× the speed); the readout gives the felt
   gravity (ω²r plus the car's acceleration) and the sideways Coriolis push
   (2ωv, spinward going up). At the top a car rises into the hub until its
-  floor is flush with the hub's wall (`carUp`; liftTravel = R − hubR), so you
-  walk out through its doors and back in; its glass sides keep you out
-  elsewhere, and an empty shaft's opening has a rail round it. In a hub too
-  small for that (hubR < carH + 2) the car stops below the wall and you
-  leave by its open roof.
+  floor is flush with the hub's wall (`carUp`; liftTravel = R − hubR). Its
+  doors are at its two ends (±z, along the axis, |across| < `DOOR` in
+  motion.js), at the deck and at the hub, so you walk straight out of either
+  end and back in; its glass sides keep you out elsewhere. An empty shaft's
+  opening in the hub is covered with glass you can walk across.
   The motion code, the meshes and the shader's `inShaft()` all place the
   shafts from `shaftHalf` and `carZ` (layout.js).
-- **The hub** is small (3% of the ring's radius, so 0.03 g at its wall at the
-  defaults). In flight your body keeps its orientation against the stars, so
-  the hub turns round you. Jump / Push off goes when you let go of it: while
+- **The hub** is small: 3% of the ring's radius (0.03 g at its wall at the
+  defaults), but never so small that neighbouring cars' tops come within 3 m
+  of each other (`hubMin` in layout.js), so small rings get a bigger, less
+  weightless hub. Inside: a guide line with beacons down the axis, rails
+  either side of each car's doors, chevrons on the wall pointing to the
+  doors in the spoke's colour (each spoke has its own, also on the collar
+  round its shafts), garden strips under grow lights between the spokes,
+  and a ring of lamps and a docking target on each end cap. In
+  flight your body keeps its orientation against the stars, so the hub turns
+  round you. Jump / Push off goes when you let go of it: while
   you hold it on a near-weightless surface in the hub (never out in the ring,
   however low its gravity) an orange line and dot show where it would carry
   you (`predictPath`, the same code as the flight), so you can aim.
@@ -208,7 +215,8 @@ on every module there when releasing, so a cached old file never mixes in.
    at the deck), ride (half way up, the twin car passing), hub (in a car at
    the hub, holding Push off: the aim line), hub-out (on the hub wall beside
    a car standing in the hub), town-outside (a small ring from above),
-   plaza-window (the tall window by the lifts), float (drifting across the hub). In this container's
+   plaza-window (the tall window by the lifts), float (drifting across the hub),
+   garden (the hub's garden strips). In this container's
    software WebGL a Moon-filled frame takes tens of seconds, so the whole run
    takes several minutes; that is the CPU renderer, not the game.
 3. For input or layout changes, also check a phone viewport (Playwright
