@@ -10,6 +10,12 @@ pieces and feel each one, on a phone first.
 
 ## v0.4 (this version)
 
+0.4.1: **edge arrows by kind.** The arrow to where you're going looked like the
+ring and gate arrows. It is now an open chevron with the ⊕ prograde symbol
+beside it; ring arrows carry a +, gate arrows a small circle. Arrows also stay
+below the readouts along the top of the screen instead of landing on them.
+
+
 - **Markers sized by distance**, so the nearest thing stands out: HUD boxes,
   diamonds, ring and gate circles never shrink below a minimum that scales
   with distance (1× at 300 m, ~1.8× at 100 m, 0.5× at 900 m, 0.3× beyond
