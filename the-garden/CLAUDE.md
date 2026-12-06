@@ -99,7 +99,17 @@ tools/shoot.mjs      screenshots of views: node tools/shoot.mjs "query|code" ...
 - Weeds are `overgrowth()` items, cleared by pulls (`clear`); the old roses are
   pruned into `gardenRose` instead. Their state is stored by overgrowth index.
 - A wild plant dug up is hidden for `REGROW` seconds; seed comes again after
-  `RESEED`. Shrubs dug from the wild come as young plants.
+  `RESEED`. Grown shrubs are too big to lift: seedlings (`young` in wild.js)
+  stand round shrubs and trees, knee-high, and are what she digs. They are
+  indexed from `YOUNG_BASE`, after every other wild plant, with their own random
+  stream, so adding them moved nothing. New wild plants must be added the same way.
+- The growth forms keep a least size at their first stages, so young shrubs and
+  trees (hers and the seedlings) are scaled to the height their growth implies,
+  measured from the built geometry (`plantHeight`, `youngScale` in main.js).
+- Quality: a load marks itself in the preferences (`booting`) and clears the
+  mark once it has run 12 s; a mark left over means the last load died (a phone
+  out of memory), so the next steps down a quality. `?quality=` in the URL is
+  saved as the choice, and the title links to the other levels.
 - She may plant within the walls, not on paving (gaps are fine), not in the
   pool (except water plants, which must be), not in the runnel, not crowding
   another plant or an uncleared weed (`canPlant` in main.js).

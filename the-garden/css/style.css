@@ -18,6 +18,7 @@ canvas#view { display: block; width: 100vw; height: 100vh; touch-action: none; }
 #title button { font: inherit; font-size: 20px; padding: 10px 28px; border-radius: 22px; border: 1px solid rgba(255, 240, 200, 0.6); background: rgba(80, 100, 50, 0.55); color: #fff8e4; cursor: pointer; }
 #title button:disabled { opacity: 0.5; cursor: wait; }
 #title .small { font-size: 13px; opacity: 0.75; font-style: normal; }
+#title .small a { color: #fff3c8; }
 #loading { font-size: 14px; opacity: 0.8; min-height: 1.2em; }
 
 /* ---- HUD */
@@ -32,10 +33,19 @@ canvas#view { display: block; width: 100vw; height: 100vh; touch-action: none; }
 #hint { color: #fbf6e2; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); font-size: 15px; font-style: italic; }
 kbd { font-family: inherit; font-size: 12px; border: 1px solid rgba(60, 50, 30, 0.4); border-radius: 4px; padding: 0 5px; margin-right: 4px; opacity: 0.7; }
 body.touch kbd { display: none; }
-#basket { position: absolute; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 12px); display: none; justify-content: center; flex-wrap: wrap; gap: 6px; padding: 0 10px; pointer-events: auto; }
-.chip { font: inherit; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 15px; border: 1px solid rgba(60, 50, 30, 0.3); background: var(--paper); color: var(--ink); cursor: pointer; transition: transform 0.15s; }
-.chip i { opacity: 0.7; font-size: 12px; }
-.chip.hand { transform: translateY(-6px); border-color: var(--gold); box-shadow: 0 0 0 2px rgba(176, 138, 58, 0.5); }
+/* the basket: one button at the lower right (what is in hand, how much is in the
+   basket); it opens a short list, scrolling when it is long, to choose from */
+#basket { position: absolute; right: 12px; bottom: calc(var(--safe-bottom) + 12px); display: none; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: auto; max-width: min(70vw, 300px); }
+#basket-btn { font: inherit; font-size: 15px; display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 18px; border: 1px solid rgba(60, 50, 30, 0.3); background: var(--paper); color: var(--ink); cursor: pointer; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); max-width: 100%; }
+#basket-btn.hand { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(176, 138, 58, 0.5), 0 2px 10px rgba(0, 0, 0, 0.25); }
+#basket-btn .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#basket-btn .count { opacity: 0.65; font-size: 13px; white-space: nowrap; }
+#basket-list { display: none; flex-direction: column; gap: 3px; max-height: min(38vh, 200px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding: 6px; background: rgba(250, 244, 226, 0.95); border-radius: 12px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3); min-width: 190px; }
+#basket.open #basket-list { display: flex; }
+.chip { font: inherit; font-size: 15px; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--ink); cursor: pointer; text-align: left; flex: none; }
+.chip i { opacity: 0.7; font-size: 13px; }
+.chip.hand { border-color: var(--gold); background: rgba(176, 138, 58, 0.15); }
+.chip.away { font-style: italic; opacity: 0.8; }
 .sw { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.25); background: #ccc; flex: none; }
 #notices { position: absolute; top: calc(var(--safe-top) + 50px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(90vw, 460px); }
 .notice { background: var(--paper); border-radius: 10px; padding: 7px 14px; text-align: center; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); transition: opacity 1s; }

@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { plantGeometry, mergePlants } from './library.js';
 import { plantMeshes } from './materials.js';
 
+function releaseArray() { this.array = null; }
+
 export class PlantLayer {
   /**
    * `items`: [{ id, variant, stage, x, y, z, rot, scale, wild }]; `cell` size in
@@ -75,7 +77,12 @@ export class PlantLayer {
     if (list.length) {
       const merged = mergePlants(list);
       c.meshes = plantMeshes(merged, this.mats, this.shadows);
-      for (const m of c.meshes) { m.matrixAutoUpdate = false; m.updateMatrix(); this.group.add(m); }
+      for (const m of c.meshes) {
+        m.matrixAutoUpdate = false; m.updateMatrix(); this.group.add(m);
+        // once on the GPU, let go of the copy in memory (bounds are already worked out):
+        // a phone's browser counts both, and runs out
+        for (const at of [...Object.values(m.geometry.attributes), m.geometry.index]) at.onUpload(releaseArray);
+      }
     }
     c.built = true; c.dirty = false;
   }

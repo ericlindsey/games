@@ -32,6 +32,20 @@ export function plantGeometry(id, variant, stage, wild = true) {
   return geo;
 }
 
+const heights = new Map();
+/** How tall a plant's geometry stands (metres), cached. */
+export function plantHeight(id, variant, stage, wild = true) {
+  const key = id + '|' + variant + '|' + stage + '|' + (wild ? 1 : 0);
+  let h = heights.get(key);
+  if (h == null) {
+    const geo = plantGeometry(id, variant, stage, wild);
+    h = 0.05;
+    for (const part of [geo.wood, geo.leaf]) if (part) { const P = part.attributes.position.array; for (let i = 1; i < P.length; i += 3) if (P[i] > h) h = P[i]; }
+    heights.set(key, h);
+  }
+  return h;
+}
+
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
 const _n = new THREE.Matrix3(), _v = new THREE.Vector3();
 
@@ -72,7 +86,10 @@ export function mergePlants(items) {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    // normals in bytes: a quarter the memory, no visible difference
+    const n8 = new Int8Array(nrm.length);
+    for (let i = 0; i < nrm.length; i++) n8[i] = Math.round(nrm[i] * 127);
+    g.setAttribute('normal', new THREE.BufferAttribute(n8, 3, true));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('wind', new THREE.BufferAttribute(wind, 3));

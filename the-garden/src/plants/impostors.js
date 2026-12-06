@@ -60,8 +60,22 @@ export function bakeImpostors(renderer, kinds, mats, { env = null, frame = 192, 
   const cols = Math.floor(atlasSize / frame), need = kinds.length * ANGLES;
   const rows = Math.ceil(need / cols);
   const H = Math.min(atlasSize, THREE.MathUtils.ceilPowerOfTwo(rows * frame));
-  const rt = new THREE.WebGLRenderTarget(atlasSize, H, { samples: 4, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+  // the atlas is plain (no multisampling: at 4096 square that alone would be a
+  // quarter of a gigabyte, too much for a phone); each photograph is taken in a
+  // small multisampled target, then copied into its place
+  const rt = new THREE.WebGLRenderTarget(atlasSize, H, { generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
   rt.texture.colorSpace = THREE.SRGBColorSpace;
+  const shot = new THREE.WebGLRenderTarget(frame, frame, { samples: 4, generateMipmaps: false });
+  shot.texture.colorSpace = THREE.SRGBColorSpace;
+  const copyScene = new THREE.Scene(), copyCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const copyMat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: shot.texture } },
+    vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+    fragmentShader: 'uniform sampler2D map;\nvarying vec2 vUv;\nvoid main() { gl_FragColor = texture2D( map, vUv ); }',
+    blending: THREE.NoBlending, depthTest: false, depthWrite: false, toneMapped: false,
+  });
+  const copyQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copyMat);
+  copyQuad.frustumCulled = false; copyScene.add(copyQuad);
   const scene = new THREE.Scene();
   const sun = new THREE.DirectionalLight(SUN_COLOR, 3.2);
   sun.castShadow = true;
@@ -110,12 +124,15 @@ export function bakeImpostors(renderer, kinds, mats, { env = null, frame = 192, 
       cam.updateMatrixWorld();
       plantUniforms.uSunView.value.copy(SUN_DIR).transformDirection(cam.matrixWorldInverse);
       const f = slot + k, x = (f % cols) * frame, y = Math.floor(f / cols) * frame;
-      // on the target itself, not the renderer: the shadow pass re-binds the target
-      // (which resets the renderer's viewport), and the target's is free of pixel ratio
+      renderer.setRenderTarget(shot);
+      renderer.setClearColor(0x000000, 0);
+      renderer.render(scene, cam);
+      // into its place: on the target itself, not the renderer (the renderer's
+      // viewport is reset when a target is bound, and scaled by pixel ratio)
       rt.viewport.set(x, y, frame, frame); rt.scissor.set(x, y, frame, frame);
       renderer.setRenderTarget(rt);
-      if (ki === kinds.length - 1 && k === ANGLES - 1) rt.texture.generateMipmaps = true; // build the mips once, on the last shot
-      renderer.render(scene, cam);
+      if (ki === kinds.length - 1 && k === ANGLES - 1) rt.texture.generateMipmaps = true; // build the mips once, on the last copy
+      renderer.render(copyScene, copyCam);
     }
     for (const m of meshes) { scene.remove(m); m.geometry.dispose(); }
     slot += ANGLES;
@@ -127,6 +144,7 @@ export function bakeImpostors(renderer, kinds, mats, { env = null, frame = 192, 
   plantUniforms.uTime.value = prevTime; plantUniforms.uGust.value = prevGust; plantUniforms.uSunView.value.copy(prevSun);
   mats.leaf.alphaToCoverage = prevA2C; mats.leaf.needsUpdate = true;
   sun.shadow.dispose();
+  shot.dispose(); copyMat.dispose(); copyQuad.geometry.dispose();
 
   const material = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uAtlas: { value: null }, uCols: { value: cols }, uFrame: { value: new THREE.Vector2(frame / atlasSize, frame / H) } }]),

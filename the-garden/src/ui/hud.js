@@ -1,5 +1,5 @@
 // The HUD and panels: HTML over the canvas. The prompt for what is in reach
-// (and its buttons, for touch), the basket along the bottom, notices, the
+// (and its buttons, for touch), the basket at the lower right, notices, the
 // letter that comes with a gift, the herbal, and the menu.
 
 import { SPECIES } from '../data/species.js';
@@ -19,6 +19,8 @@ export function swatch(id) {
 export class Hud {
   constructor() {
     this.prompt = $('prompt'); this.basketEl = $('basket'); this.notices = $('notices');
+    this.basketList = $('basket-list'); this.basketBtn = $('basket-btn');
+    this.basketBtn.addEventListener('click', (e) => { e.stopPropagation(); this.showBasketList(); });
     this.onAct = () => {}; this.onPick = () => {}; this.onPanel = () => {};
     $('act1').addEventListener('click', () => this.onAct(0));
     $('act2').addEventListener('click', () => this.onAct(1));
@@ -40,27 +42,53 @@ export class Hud {
     $('hint').textContent = hint;
   }
 
-  /** The basket along the bottom: one chip per thing, the one in hand raised. */
+  /**
+   * The basket: a button showing what is in hand (or how much is in the basket),
+   * which opens a short scrolling list to choose from; choosing closes it.
+   */
   setBasket(basket, inHand) {
     const key = JSON.stringify([basket.map((b) => b.n), inHand]);
     if (key === this.lastBasket) return;
     this.lastBasket = key;
-    this.basketEl.innerHTML = '';
-    // group seeds of a kind into one chip
+    this.basketList.innerHTML = '';
+    const held = basket.find((x) => x.n === inHand);
+    // group seeds of a kind into one line
     const seen = new Map();
     for (const b of basket) {
       const k = b.what === 'seed' ? 'seed:' + b.id : 'n:' + b.n;
       if (seen.has(k)) { seen.get(k).count++; continue; }
       seen.set(k, { b, count: 1 });
     }
+    const label = (b, count) => `<span class="sw" style="background:${swatch(b.id)}"></span><span class="what">${esc(SPECIES[b.id].name)}${b.what === 'seed' ? ` <i>seed${count > 1 ? ' ×' + count : ''}</i>` : ''}</span>`;
+    if (held) {
+      const el = document.createElement('button');
+      el.className = 'chip away'; el.textContent = 'Put it back in the basket';
+      el.addEventListener('click', (e) => { e.stopPropagation(); this.onPick(inHand); this.showBasketList(false); });
+      this.basketList.appendChild(el);
+    }
     for (const { b, count } of seen.values()) {
       const el = document.createElement('button');
-      el.className = 'chip' + (inHand === b.n || (b.what === 'seed' && basket.find((x) => x.n === inHand)?.id === b.id && basket.find((x) => x.n === inHand)?.what === 'seed') ? ' hand' : '');
-      el.innerHTML = `<span class="sw" style="background:${swatch(b.id)}"></span>${esc(SPECIES[b.id].name)}${b.what === 'seed' ? ` <i>seed${count > 1 ? ' ×' + count : ''}</i>` : ''}`;
-      el.addEventListener('click', (e) => { e.stopPropagation(); this.onPick(b.n); });
-      this.basketEl.appendChild(el);
+      const isHeld = held && (held.n === b.n || (b.what === 'seed' && held.what === 'seed' && held.id === b.id));
+      el.className = 'chip' + (isHeld ? ' hand' : '');
+      el.innerHTML = label(b, count);
+      el.addEventListener('click', (e) => { e.stopPropagation(); if (!isHeld) this.onPick(b.n); this.showBasketList(false); });
+      this.basketList.appendChild(el);
     }
+    const seeds = basket.filter((b) => b.what === 'seed').length, plants = basket.length - seeds;
+    const count = [plants && `${plants} plant${plants > 1 ? 's' : ''}`, seeds && `${seeds} seed`].filter(Boolean).join(', ');
+    if (held) {
+      const n = held.what === 'seed' ? basket.filter((x) => x.what === 'seed' && x.id === held.id).length : 1;
+      this.basketBtn.innerHTML = `${label(held, n)}<span class="count">in hand</span>`;
+    } else this.basketBtn.innerHTML = `<span class="what">Basket</span><span class="count">${esc(count)}</span>`;
+    this.basketBtn.classList.toggle('hand', !!held);
     this.basketEl.style.display = basket.length ? 'flex' : 'none';
+    if (!basket.length) this.showBasketList(false);
+  }
+
+  /** Open or close the basket's list (toggle without an argument). */
+  showBasketList(open = !this.basketEl.classList.contains('open')) {
+    this.basketEl.classList.toggle('open', open);
+    if (open) this.basketList.querySelector('.hand')?.scrollIntoView({ block: 'nearest' });
   }
 
   toast(text, small = '', kind = '') {
