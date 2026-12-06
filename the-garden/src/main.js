@@ -14,10 +14,10 @@ import { wildPlants, farTrees, overgrowth, SURVIVORS } from './world/wild.js';
 import { streamAt } from './world/terrain.js';
 import { POOL, START, inGarden, inPool } from './world/layout.js';
 import { plantMaterials, plantUniforms } from './plants/materials.js';
-import { setDetail } from './plants/library.js';
+import { setDetail, plantHeight } from './plants/library.js';
 import { PlantLayer } from './plants/field.js';
 import { bakeImpostors, ImpostorSet } from './plants/impostors.js';
-import { SPECIES } from './data/species.js';
+import { SPECIES, SAPLING_CAP } from './data/species.js';
 import { giftDue } from './data/gifts.js';
 import { STAGES, stageOf } from './systems/growth.js';
 import * as G from './systems/garden.js';
@@ -28,14 +28,33 @@ import { Hud } from './ui/hud.js';
 import { Sound } from './audio/sound.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/** On the title: the quality loading now, and links to load at another. */
+function qualityLinks(qName, stepped) {
+  const el = document.getElementById('quality-note');
+  if (!el) return;
+  const others = ['low', 'medium', 'high'].filter((k) => k !== qName).map((k) => `<a href="?quality=${k}">${k}</a>`).join(' or ');
+  el.innerHTML = (stepped ? `The last visit did not finish loading at ${stepped} quality, so this one is at ${qName}. ` : `Loading at ${qName} quality. `) + `Load at ${others} instead.`;
+}
 const TRUNK = { fir: 0.45, cedar: 0.7, pine: 0.4, cypress: 0.35, ilex: 0.5, larch: 0.4, oldOlive: 0.55 };
 
 export async function start(canvas, opts = {}) {
   const prefs = loadPrefs();
   const touch = matchMedia('(pointer: coarse)').matches;
-  const qName = QUALITY[opts.quality] ? opts.quality : QUALITY[prefs.quality] ? prefs.quality : (touch ? 'low' : 'medium');
-  const q = QUALITY[qName];
   const loading = document.getElementById('loading');
+  // A quality the device cannot carry crashes the tab, and the saved choice would
+  // crash it again on every visit. So a load marks itself in the preferences and
+  // clears the mark once the garden has run a while; a mark left over means the
+  // last load died, and this one steps down a quality. A quality in the URL is
+  // kept as the choice (?quality=low is the way back by hand).
+  const LOWER = { high: 'medium', medium: 'low', low: 'low' };
+  let stepped = null;
+  if (QUALITY[opts.quality]) prefs.quality = opts.quality;
+  else if (prefs.booting && QUALITY[prefs.booting]) { stepped = prefs.booting; prefs.quality = LOWER[prefs.booting]; }
+  const qName = QUALITY[prefs.quality] ? prefs.quality : (touch ? 'low' : 'medium');
+  const q = QUALITY[qName];
+  prefs.booting = qName; savePrefs(prefs);
+  qualityLinks(qName, stepped);
   const status = async (s) => { if (loading) loading.textContent = s; await tick(); };
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: q.antialias, powerPreference: 'high-performance' });
@@ -78,7 +97,9 @@ export async function start(canvas, opts = {}) {
   const shrubs = new PlantLayer(scene, mats, { cell: 16, near: q.shrubNear, name: 'shrubs', imp: new ImpostorSet(scene, shrubBake, 2000), far: 1e4 });
   shrubs.setItems(wild.shrubs.map((p) => ({ ...p, wild: true })));
   const herbs = new PlantLayer(scene, mats, { cell: 12, near: q.herbNear, shadows: false, name: 'herbs' });
-  herbs.setItems(wild.herbs.map((p) => ({ ...p, wild: true })));
+  // seedlings go with the herbs (small, near); a tree's is drawn as one grown in the
+  // garden. The growth forms keep a least size, so each is scaled to its height
+  herbs.setItems([...wild.herbs.map((p) => ({ ...p, wild: true })), ...wild.young.map((p) => ({ ...p, wild: !p.garden, scale: Math.min(1.2, p.want / plantHeight(p.id, p.variant, p.stage, !p.garden)) }))]);
   const garden = new PlantLayer(scene, mats, { cell: 8, near: 90, name: 'garden' });
   const layers = [trees, shrubs, herbs, garden];
   const wildItems = new Map();
@@ -115,6 +136,19 @@ export async function start(canvas, opts = {}) {
   // ---- the garden layer, kept in step with the state
   const gItems = new Map();
   const groundY = (x, z) => player.groundY(x, z);
+  /**
+   * A young shrub or tree of hers is drawn no taller than its growth says (size
+   * times growth, a tree held to a sapling's size): the forms keep a least size
+   * at their first stages, which would make a seedling waist-high. Grown, 1.
+   */
+  const youngScale = (id, variant, stage, g) => {
+    const sp = SPECIES[id];
+    if (sp.kind !== 'tree' && sp.kind !== 'shrub') return 1;
+    const target = sp.size[0] * g * (sp.kind === 'tree' ? SAPLING_CAP : 1);
+    const s = Math.min(1, target / plantHeight(id, variant, stage, false));
+    const k = Math.min(1, Math.max(0, (g - 0.3) / 0.3));
+    return s + (1 - s) * k * k * (3 - 2 * k);
+  };
   const plantY = (id, x, z) => (SPECIES[id].water || inPool(x, z) ? POOL.water - 0.03 : groundY(x, z) - 0.02);
   function syncGarden() {
     const want = new Map();
@@ -129,14 +163,15 @@ export async function start(canvas, opts = {}) {
     }
     for (const p of state.plants) {
       const g = G.growthOf(state, p);
-      want.set('p' + p.n, { id: p.id, x: p.x, z: p.z, rot: p.rot, variant: p.variant, stage: stageOf(g), wild: false, plant: p, g });
+      want.set('p' + p.n, { id: p.id, x: p.x, z: p.z, rot: p.rot, variant: p.variant, stage: stageOf(g), wild: false, plant: p, g, scale: youngScale(p.id, p.variant, stageOf(g), g) });
     }
     for (const [k, it] of gItems) if (!want.has(k)) { garden.remove(it); gItems.delete(k); }
     for (const [k, w] of want) {
       const it = gItems.get(k);
-      if (!it) { const n = { ...w, y: plantY(w.id, w.x, w.z), scale: w.weed && !w.rose ? w.weed.scale ?? 1 : 1 }; gItems.set(k, n); garden.add(n); continue; }
+      if (!it) { const n = { ...w, y: plantY(w.id, w.x, w.z), scale: w.weed && !w.rose ? w.weed.scale ?? 1 : w.scale ?? 1 }; gItems.set(k, n); garden.add(n); continue; }
       it.g = w.g;
-      if (it.stage !== w.stage || it.id !== w.id) { it.stage = w.stage; it.id = w.id; garden.touch(it); }
+      const sc = w.weed && !w.rose ? it.scale : w.scale ?? 1;
+      if (it.stage !== w.stage || it.id !== w.id || Math.abs(sc - it.scale) > 0.04 * it.scale) { it.stage = w.stage; it.id = w.id; it.scale = sc; garden.touch(it); }
     }
   }
   const hiddenNow = new Set();
@@ -181,14 +216,25 @@ export async function start(canvas, opts = {}) {
       if (sp.take.includes('seed') && c.it.g >= 0.85) acts.push({ label: `Take seed from the ${name}`, pose: 'kneel', secs: 1.0, run: () => doSeed(c) });
       if (!c.it.rose && sp.kind !== 'tree') acts.push({ label: `Dig up the ${name}`, pose: 'kneel', secs: 1.8, run: () => doDig(c) });
     } else if (c.kind === 'wild') {
-      if (sp.take.includes('plant')) acts.push({ label: sp.kind === 'shrub' ? `Dig up a young ${name}` : `Dig up the ${name}`, pose: 'kneel', secs: 1.8, run: () => doDig(c) });
-      if (sp.take.includes('seed') && G.wildHasSeed(state, c.it.i)) acts.push({ label: `Gather ${name} seed`, pose: sp.kind === 'shrub' ? 'reach' : 'kneel', secs: 1.0, run: () => doSeed(c) });
+      if (c.it.young) acts.push({ label: sp.kind === 'tree' ? `Dig up the ${name} seedling` : `Dig up the young ${name}`, pose: 'kneel', secs: 1.8, run: () => doDig(c) });
+      // a grown shrub is far too big to lift: its seedlings round about are the way to take it home
+      else if (sp.take.includes('plant') && sp.kind !== 'shrub') acts.push({ label: `Dig up the ${name}`, pose: 'kneel', secs: 1.8, run: () => doDig(c) });
+      if (!c.it.young && sp.take.includes('seed') && G.wildHasSeed(state, c.it.i)) acts.push({ label: `Gather ${name} seed`, pose: sp.kind === 'shrub' ? 'reach' : 'kneel', secs: 1.0, run: () => doSeed(c) });
     } else if (c.kind === 'tree') {
       if (sp.take.includes('seed') && G.wildHasSeed(state, c.it.i)) acts.push({ label: `Gather ${name} seed`, pose: 'kneel', secs: 1.2, run: () => doSeed(c) });
     } else if (c.kind === 'pool') {
       acts.push({ label: G.poolClear(state) < 0.5 ? 'Clear duckweed from the pool' : 'Clear the last of the duckweed', pose: 'kneel', secs: 1.6, run: doPool });
     }
     return acts;
+  }
+  /** By a grown shrub with nothing to do: say where its young are. */
+  function tooBig() {
+    const p = player.pos;
+    for (const it of shrubs.near_(p.x, p.z, PLAYER.reach + 0.6)) {
+      const sp = SPECIES[it.id];
+      if (sp.kind === 'shrub' && sp.take.includes('plant') && !it.hidden) return `The ${sp.name.toLowerCase()} is too big to lift. Look round it for a young one.`;
+    }
+    return '';
   }
   /** The best thing in reach: nearest, favouring what she faces. */
   function target() {
@@ -224,12 +270,13 @@ export async function start(canvas, opts = {}) {
     if (!G.basketRoom(state, 'plant')) { hud.toast('Your basket is full', 'Plant something first.'); return; }
     const sp = SPECIES[c.it.id];
     if (c.kind === 'wild') {
-      const g = sp.kind === 'shrub' ? Math.min(STAGES[c.it.stage], 0.38) : STAGES[c.it.stage];
+      // a seedling's growth is its height over the grown size (for a tree, the sapling's)
+      const g = c.it.young ? Math.max(0.02, Math.min(0.2, c.it.want / (sp.size[0] * (sp.kind === 'tree' ? SAPLING_CAP : 1)))) : STAGES[c.it.stage];
       const first = !state.herbal[c.it.id]?.gathered;
       G.addToBasket(state, { id: c.it.id, what: 'plant', g, variant: c.it.variant });
       G.digWild(state, c.it.i);
       syncWild();
-      hud.toast(`${sp.kind === 'shrub' ? 'A young ' + sp.name.toLowerCase() : sp.name} in your basket`, first ? sp.note : '');
+      hud.toast(`${c.it.young ? 'A young ' + sp.name.toLowerCase() : sp.name} in your basket`, first ? sp.note : '');
     } else {
       const p = c.it.plant;
       G.addToBasket(state, { id: p.id, what: 'plant', g: G.growthOf(state, p), variant: p.variant });
@@ -322,6 +369,7 @@ export async function start(canvas, opts = {}) {
   }
   let current = null;
   input.onTap = (cx, cy) => {
+    if (hud.basketEl.classList.contains('open')) { hud.showBasketList(false); return; }
     if (hud.openPanel || busy) return;
     const h = groundHit(cx, cy);
     if (!h) return;
@@ -344,10 +392,11 @@ export async function start(canvas, opts = {}) {
     } else player.goTo(h.x, h.z, 0.15);
   };
   input.onAction = (a) => {
-    if (a === 'menu') { if (hud.openPanel) closePanel(); else if (inHand != null) { inHand = null; refreshBasket(); } else openPanel('menu'); return; }
+    if (a === 'menu') { if (hud.openPanel) closePanel(); else if (hud.basketEl.classList.contains('open')) hud.showBasketList(false); else if (inHand != null) { inHand = null; refreshBasket(); } else openPanel('menu'); return; }
     if (a === 'herbal') { if (hud.openPanel === 'herbal') closePanel(); else openPanel('herbal'); return; }
     if (hud.openPanel) { if (a === 'act') closePanel(); return; }
-    if (a === 'basket' || a === 'next') cycleHand(1);
+    if (a === 'basket') hud.showBasketList();
+    else if (a === 'next') cycleHand(1);
     else if (a === 'prev') cycleHand(-1);
     else if (a === 'act' || a === 'act2') {
       if (inHand != null && a === 'act') { const [x, z] = markerSpot(); plantHere(x, z); }
@@ -381,7 +430,7 @@ export async function start(canvas, opts = {}) {
   hud.onClose = closePanel;
   for (const b of document.querySelectorAll('[data-quality]')) {
     if (b.dataset.quality === qName) b.style.borderColor = '#b08a3a';
-    b.addEventListener('click', () => { savePrefs({ ...prefs, quality: b.dataset.quality }); persist(); location.search = ''; });
+    b.addEventListener('click', () => { savePrefs({ ...prefs, quality: b.dataset.quality, booting: null }); persist(); location.search = ''; });
   }
   document.getElementById('newgame').addEventListener('click', () => {
     if (!confirm('Start a new garden? The one you have made will be lost.')) return;
@@ -432,10 +481,13 @@ export async function start(canvas, opts = {}) {
   // ---- the loop
   const clock = new THREE.Clock();
   const sunView = new THREE.Vector3();
-  let t = 0, slow = 0, saveT = 0;
+  let t = 0, slow = 0, saveT = 0, frames = 0;
+  const settleAt = performance.now() + 12000;
   function frame() {
     const dt = Math.min(0.05, clock.getDelta());
     t += dt;
+    // running fine a while at this quality: clear the mark (see the top of start)
+    if (prefs.booting && ++frames > 60 && performance.now() > settleAt) { const p = loadPrefs(); delete p.booting; savePrefs(p); prefs.booting = null; }
     if (playing) state.t += dt;
     input.update();
     if (busy) { busy.until -= dt; if (busy.until <= 0) { const f = busy.run; busy = null; f(); } }
@@ -464,7 +516,7 @@ export async function start(canvas, opts = {}) {
         hud.setPrompt(b && !why && !busy ? [{ label: (b.what === 'seed' ? 'Sow ' : 'Plant ') + SPECIES[b.id].name.toLowerCase() + ' here' }] : [], b && !busy ? (why || (touch ? 'or tap a place to plant it' : 'or click a place to plant it')) : '');
       } else {
         marker.visible = false;
-        hud.setPrompt(busy ? [] : actionsOf(current).slice(0, 2), '');
+        hud.setPrompt(busy ? [] : actionsOf(current).slice(0, 2), current || busy ? '' : tooBig());
       }
       slow += dt;
       if (slow > 2) {
@@ -483,6 +535,13 @@ export async function start(canvas, opts = {}) {
     requestAnimationFrame(frame);
   }
   frame();
+  // the GPU gave up (out of memory, most likely on a phone): next time, a step lower
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    const p = loadPrefs(); p.quality = LOWER[qName]; delete p.booting; savePrefs(p);
+    if (loading) loading.textContent = '';
+    hud.toast('The device ran out of room for the garden', qName === 'low' ? 'Try reloading the page.' : `Reload the page to come back at ${LOWER[qName]} quality.`);
+  });
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
   window.garden = {

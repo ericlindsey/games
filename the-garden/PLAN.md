@@ -35,7 +35,7 @@ hollows). All text in the game is our own.
   the west with the river shining, the White Mountains and the City's glint;
   wooded hills north and south; the Ephel Dúath far in the east.
 
-## Status (0.1.2)
+## Status (0.1.3)
 
 Built:
 - 60 species generated in code: herbs, flowers, ferns, shrubs, trees, weeds and
@@ -63,13 +63,22 @@ Built:
 
 Known rough:
 - Triangle counts are high for phones (shrubs are 5-28k triangles each at full
-  growth); `low` quality cuts distances, not detail. Measure on a real phone.
+  growth); `low` quality cuts distances, not detail. Low runs smoothly on an
+  iPhone 17; high crashed Safari there (out of memory) before 0.1.3 cut memory
+  (no multisampled atlas, no CPU copies of built cells, byte normals: at high
+  the JS heap went 588 -> 286 MB and ~400 MB of GPU buffers went). Whether high
+  now fits on a phone is untested; a failed load steps down by itself.
 - The larch still reads a little like rows of feathers; the fir like a fern.
 - The vale in the backdrop is flat bands; the river is a thin line in it.
 - Thyme, stonecrop and hyacinth are rare in the wild placement.
 - Planted rotation and seed variants use simple hashes; fine for now.
 
 Fixed in polish (worth knowing):
+- 0.1.3, from the owner's first play: the crash recovery above; the mantle
+  draped outside her body (it clipped her back) and hanging under its own weight
+  as she bends; the basket as one button with a short scrolling list (the chips
+  grew over the action button); seedlings to dig instead of whole bushes (a
+  "young olive" came up two metres tall).
 - Impostor frames are placed with the render target's own viewport and
   scissor. Setting them on the renderer failed twice over: the shadow pass
   re-binds the target (resetting the viewport, so every shot filled the whole

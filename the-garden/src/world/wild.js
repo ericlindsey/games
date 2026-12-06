@@ -5,6 +5,8 @@
 import { rng, hash2, fbm, smoothstep, clamp } from '../util/noise.js';
 import { SEED } from '../config.js';
 import { SPECIES } from '../data/species.js';
+
+const STAGES_YOUNG = [0.06, 0.2]; // the first two growth stages (systems/growth.js STAGES)
 import { heightAt, slopeAt, waterDepth } from './terrain.js';
 import {
   GARDEN, POOL, COURT, AVENUE, LANDMARKS, PATHS, HOLLOW, BOUNDS, GATE, SOUTH_GAP, WEST_STEPS,
@@ -195,8 +197,45 @@ export function wildPlants() {
     p.variant = variantOf(p.x, p.z, 1);
     p.stage = list === herbs && hash2(Math.round(p.x * 5), Math.round(p.z * 5), SEED + 4) < 0.2 ? 4 : 5;
   }
-  _wild = { trees, shrubs, herbs, all: [...trees, ...shrubs, ...herbs] };
+  const young = seedlings(trees, shrubs);
+  _wild = { trees, shrubs, herbs, young, all: [...trees, ...shrubs, ...herbs, ...young] };
   return _wild;
+}
+
+/** Index of the first seedling: after every other wild plant, so theirs never move. */
+export const YOUNG_BASE = 100000;
+
+/**
+ * Young plants self-sown round their parents, just beyond the spread of the
+ * crown: the way to take a shrub or a tree home, since the grown ones are far
+ * too big to lift. Knee-high or less. Placed after (and apart from) everything
+ * else, with their own random stream and indices from YOUNG_BASE, so adding them
+ * moved no other plant. [{ i, id, x, y, z, rot, variant, stage, want (height, m), young, garden }]
+ */
+function seedlings(trees, shrubs) {
+  const out = [], r = rng(SEED + 909);
+  const parents = [];
+  for (const t of trees) {
+    if (t.id === 'oldOlive') parents.push([t, 'olive', 0.7]);
+    else if (SPECIES[t.id].take.includes('seed')) parents.push([t, t.id, 0.6]);
+  }
+  for (const s of shrubs) if (SPECIES[s.id].kind === 'shrub' && SPECIES[s.id].take.includes('plant')) parents.push([s, s.id, 0.5]);
+  for (const [p, id, chance] of parents) {
+    const sp = SPECIES[id], tree = sp.kind === 'tree';
+    let n = r() < chance ? 1 : 0;
+    if (n && r() < 0.3) n = 2;
+    const spread = SPECIES[p.id].size[1] * (p.scale ?? 1) * 0.5;
+    for (let k = 0; k < n; k++) {
+      const a = r() * Math.PI * 2, d = spread + 0.3 + r() * 1.4;
+      const x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d, want = 0.22 + r() * 0.38;
+      if (blocked(x, z, 1.0) || outcropDist(x, z) < 0.8) continue;
+      // trees are drawn as a sapling is in the garden (a garden tree's first stage);
+      // shrubs at their first or second stage; main scales each to `want` metres
+      const stage = tree ? 0 : sp.size[0] * STAGES_YOUNG[1] <= 0.75 ? 1 : 0;
+      out.push({ i: YOUNG_BASE + out.length, id, x, z, y: heightAt(x, z), rot: r() * Math.PI * 2, variant: Math.floor(r() * 4), stage, want, young: true, garden: tree });
+    }
+  }
+  return out;
 }
 
 /**

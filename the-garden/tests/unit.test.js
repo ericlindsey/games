@@ -10,7 +10,7 @@ import { SPECIES, plantable } from '../src/data/species.js';
 import { GIFTS, giftDue } from '../src/data/gifts.js';
 import { STAGES, stageOf, growthAt, weedGrowth } from '../src/systems/growth.js';
 import * as G from '../src/systems/garden.js';
-import { wildPlants, overgrowth, SURVIVORS } from '../src/world/wild.js';
+import { wildPlants, overgrowth, SURVIVORS, YOUNG_BASE } from '../src/world/wild.js';
 import { heightAt, streamAt, waterDepth } from '../src/world/terrain.js';
 import { START, inGarden, inPool, POOL, GARDEN } from '../src/world/layout.js';
 import { VERSION } from '../src/config.js';
@@ -122,6 +122,19 @@ test('the wild is deterministic and keeps out of the garden', () => {
   for (const id of ids) assert.ok(SPECIES[id], id);
   // indices are stable and unique
   assert.equal(new Set(a.all.map((p) => p.i)).size, a.all.length);
+});
+
+test('seedlings: by their parents, knee-high, indexed after everything else', () => {
+  const a = wildPlants();
+  assert.ok(a.young.length > 200);
+  for (const p of [...a.trees, ...a.shrubs, ...a.herbs]) assert.ok(p.i < YOUNG_BASE);
+  for (const y of a.young) {
+    assert.ok(y.i >= YOUNG_BASE && y.young);
+    const sp = SPECIES[y.id];
+    assert.ok(sp.kind === 'tree' || sp.kind === 'shrub', y.id);
+    assert.ok(y.want > 0.15 && y.want < 0.7, `${y.id} seedling ${y.want.toFixed(2)} m`);
+    assert.ok(!inGarden(y.x, y.z, -0.5));
+  }
 });
 
 test('the garden as found: weeds inside, survivors placed', () => {
