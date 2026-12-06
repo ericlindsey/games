@@ -66,7 +66,7 @@ export const LANDMARKS = [
 ];
 
 /** Where she wakes on a new day: just inside the gate, looking west over the pool. */
-export const START = { x: 13.5, z: 1.5, yaw: -Math.PI / 2 };
+export const START = { x: 10.5, z: 1.2, yaw: -Math.PI / 2 };
 
 /** The edge of what she can walk: an ellipse round the garden, a little longer east-west. */
 export const BOUNDS = { rx: 125, rz: 115, cx: -5, cz: 0 };

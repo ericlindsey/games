@@ -13,8 +13,9 @@ export class PlantLayer {
    * `items`: [{ id, variant, stage, x, y, z, rot, scale, wild }]; `cell` size in
    * metres; `near` the distance a cell is drawn within; `shadows` whether it casts.
    */
-  constructor(scene, mats, { cell, near, shadows = true, name = 'plants' }) {
+  constructor(scene, mats, { cell, near, shadows = true, name = 'plants', imp = null, far = 0 }) {
     this.scene = scene; this.mats = mats; this.cellSize = cell; this.near = near; this.shadows = shadows; this.name = name;
+    this.imp = imp; this.far = far; this.impDirty = true; // beyond `near`, out to `far`, drawn as impostor cards
     this.cells = new Map();
     this.group = new THREE.Group();
     this.group.name = name;
@@ -57,7 +58,7 @@ export class PlantLayer {
   /** Something about this item changed (stage, removal flag): rebuild its cell. */
   touch(it) { if (it.cell) this.markDirty(it.cell); }
 
-  markDirty(c) { c.dirty = true; if (c.built && !this.queue.includes(c)) this.queue.unshift(c); }
+  markDirty(c) { c.dirty = true; this.impDirty = true; if (c.built && !this.queue.includes(c)) this.queue.unshift(c); }
 
   dropMeshes(c) {
     for (const m of c.meshes) { this.group.remove(m); m.geometry.dispose(); }
@@ -91,15 +92,30 @@ export class PlantLayer {
       if (show && (!c.built || c.dirty)) want.push([d, c]);
       for (const m of c.meshes) m.visible = show;
       if (!show && c.built && d > near * 1.6 + 30) this.dropMeshes(c);
+      c.d = d;
+      if (c.shown !== show) { c.shown = show; this.impDirty = true; }
     }
     // dirty cells already shown first (a change she made), then the nearest new ones
     want.sort((a, b) => (a[1].built ? -1 : 0) - (b[1].built ? -1 : 0) || a[0] - b[0]);
     for (const [, c] of want) {
       this.build(c);
       for (const m of c.meshes) m.visible = true;
+      this.impDirty = true;
       if (performance.now() - t0 > budgetMs) break;
     }
+    if (this.imp && this.impDirty) this.refillImpostors();
     return want.length;
+  }
+
+  /** Cards for every plant in a cell that is far, or near but not yet built. */
+  refillImpostors() {
+    const list = [];
+    for (const c of this.cells.values()) {
+      if (c.d > this.far || (c.shown && c.built)) continue;
+      for (const it of c.items) if (!it.hidden) list.push(it);
+    }
+    this.imp.set(list);
+    this.impDirty = false;
   }
 
   /** Items within r of (x, z), nearest first. */

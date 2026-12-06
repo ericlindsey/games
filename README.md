@@ -7,6 +7,8 @@ A space to experiment with game design and programming.
 
 - **[Drift](drift/)**: a first-person space dogfight for testing flight models. Drag along the nose and sideways, thrust, speed cap and turn inertia are sliders, with presets from Newtonian to Winged; works by touch in portrait or landscape.
 
+- **[The Garden](the-garden/)**: a quiet gardening game. As Éowyn in Ithilien after the war, clear a walled garden gone wild round a marble pool, gather plants and seed from the woods, meadows and stream banks round about, and plant it as you like; friends send gifts as it grows. Every plant is generated in code.
+
 Each game is a static folder with no build step. To play locally:
 
 ```

@@ -1,0 +1,114 @@
+// The HUD and panels: HTML over the canvas. The prompt for what is in reach
+// (and its buttons, for touch), the basket along the bottom, notices, the
+// letter that comes with a gift, the herbal, and the menu.
+
+import { SPECIES } from '../data/species.js';
+import { GIFT } from '../data/gifts.js';
+import { stageName } from '../systems/growth.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/** A small swatch for a species: its flower colour, else its leaf. */
+export function swatch(id) {
+  const p = SPECIES[id]?.p ?? {};
+  const c = p.flower ?? p.bloom2 ?? p.leaf ?? p.needle ?? 0x6a8a4a;
+  return '#' + (typeof c === 'number' ? c : 0x6a8a4a).toString(16).padStart(6, '0');
+}
+
+export class Hud {
+  constructor() {
+    this.prompt = $('prompt'); this.basketEl = $('basket'); this.notices = $('notices');
+    this.onAct = () => {}; this.onPick = () => {}; this.onPanel = () => {};
+    $('act1').addEventListener('click', () => this.onAct(0));
+    $('act2').addEventListener('click', () => this.onAct(1));
+    for (const b of document.querySelectorAll('[data-panel]')) b.addEventListener('click', () => this.onPanel(b.dataset.panel));
+    for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => (this.onClose ? this.onClose() : this.close()));
+    this.openPanel = null;
+  }
+
+  /** What is in reach: [{ label, key }] (up to two), or a hint. */
+  setPrompt(acts, hint = '') {
+    const key = JSON.stringify([acts.map((a) => a.label), hint]);
+    if (key === this.lastPrompt) return;
+    this.lastPrompt = key;
+    this.prompt.style.display = acts.length || hint ? 'flex' : 'none';
+    $('act1').style.display = acts[0] ? 'inline-block' : 'none';
+    $('act2').style.display = acts[1] ? 'inline-block' : 'none';
+    if (acts[0]) $('act1').innerHTML = `<kbd>E</kbd> ${esc(acts[0].label)}`;
+    if (acts[1]) $('act2').innerHTML = `<kbd>F</kbd> ${esc(acts[1].label)}`;
+    $('hint').textContent = hint;
+  }
+
+  /** The basket along the bottom: one chip per thing, the one in hand raised. */
+  setBasket(basket, inHand) {
+    const key = JSON.stringify([basket.map((b) => b.n), inHand]);
+    if (key === this.lastBasket) return;
+    this.lastBasket = key;
+    this.basketEl.innerHTML = '';
+    // group seeds of a kind into one chip
+    const seen = new Map();
+    for (const b of basket) {
+      const k = b.what === 'seed' ? 'seed:' + b.id : 'n:' + b.n;
+      if (seen.has(k)) { seen.get(k).count++; continue; }
+      seen.set(k, { b, count: 1 });
+    }
+    for (const { b, count } of seen.values()) {
+      const el = document.createElement('button');
+      el.className = 'chip' + (inHand === b.n || (b.what === 'seed' && basket.find((x) => x.n === inHand)?.id === b.id && basket.find((x) => x.n === inHand)?.what === 'seed') ? ' hand' : '');
+      el.innerHTML = `<span class="sw" style="background:${swatch(b.id)}"></span>${esc(SPECIES[b.id].name)}${b.what === 'seed' ? ` <i>seed${count > 1 ? ' ×' + count : ''}</i>` : ''}`;
+      el.addEventListener('click', (e) => { e.stopPropagation(); this.onPick(b.n); });
+      this.basketEl.appendChild(el);
+    }
+    this.basketEl.style.display = basket.length ? 'flex' : 'none';
+  }
+
+  toast(text, small = '', kind = '') {
+    const el = document.createElement('div');
+    el.className = 'notice ' + kind;
+    el.innerHTML = `<b>${esc(text)}</b>${small ? `<span>${esc(small)}</span>` : ''}`;
+    this.notices.appendChild(el);
+    while (this.notices.children.length > 5) this.notices.firstChild.remove();
+    setTimeout(() => el.classList.add('fade'), 4200);
+    setTimeout(() => el.remove(), 5200);
+  }
+
+  open(id) {
+    this.close();
+    $(id).style.display = 'flex';
+    this.openPanel = id;
+  }
+  close() {
+    if (this.openPanel) $(this.openPanel).style.display = 'none';
+    this.openPanel = null;
+  }
+
+  showLetter(giftId, then) {
+    const g = GIFT[giftId], sp = SPECIES[giftId];
+    $('letter-body').innerHTML = `<p>${esc(g.letter)}</p><p class="from">— ${esc(g.from)}</p><p class="gift"><span class="sw" style="background:${swatch(giftId)}"></span>With it: <b>${esc(sp.name)}</b>, put in your basket.</p>`;
+    this.open('letter');
+    this.afterLetter = then;
+  }
+
+  /** The herbal: every species she has met, what she has done with it, its note. */
+  showHerbal(state, plantsNow) {
+    const rows = [];
+    const order = ['flower', 'herb', 'fern', 'shrub', 'tree'];
+    const ids = Object.keys(SPECIES).filter((id) => SPECIES[id].kind !== 'weed' || state.herbal[id]);
+    ids.sort((a, b) => order.indexOf(SPECIES[a].kind) - order.indexOf(SPECIES[b].kind) || SPECIES[a].name.localeCompare(SPECIES[b].name));
+    let known = 0, total = 0;
+    for (const id of ids) {
+      const sp = SPECIES[id], h = state.herbal[id];
+      if (sp.kind === 'weed') continue;
+      total++;
+      if (!h) { rows.push(`<div class="hb unknown"><span class="sw"></span><b>${sp.gift ? 'A gift yet to come' : 'Not yet found'}</b></div>`); continue; }
+      known++;
+      const marks = [h.gathered && 'gathered', h.planted && 'planted', h.flowered && (sp.kind === 'tree' || sp.kind === 'fern' ? 'grown' : 'flowered')].filter(Boolean).join(' · ');
+      const mine = plantsNow.filter((p) => p.id === id);
+      const grow = mine.length ? ` — ${mine.length} in the garden, ${stageName(Math.max(...mine.map((p) => p.g)))}` : '';
+      rows.push(`<div class="hb"><span class="sw" style="background:${swatch(id)}"></span><b>${esc(sp.name)}</b> <i>${esc(marks)}${esc(grow)}</i><p>${esc(sp.note ?? '')}</p></div>`);
+    }
+    $('herbal-body').innerHTML = `<p class="count">${known} of ${total} known</p>` + rows.join('');
+    this.open('herbal');
+  }
+}

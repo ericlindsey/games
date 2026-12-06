@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { plantGeometry, mergePlants } from './library.js';
 import { plantMeshes, plantUniforms } from './materials.js';
+import { SUN_DIR, SUN_COLOR } from '../world/sky.js';
 
 export const ANGLES = 8;
 
@@ -14,7 +15,7 @@ attribute vec3 iPos;
 attribute vec2 iSize;     // width, height (metres)
 attribute float iFrame;   // the first of this kind's frames
 uniform float uCols;
-uniform float uFrame;     // a frame's size as a fraction of the atlas
+uniform vec2 uFrame;      // a frame's size as a fraction of the atlas
 uniform float uTime;
 varying vec2 vUv;
 varying float vShade;
@@ -30,7 +31,6 @@ void main() {
   vec3 right = normalize( vec3( toCam.z, 0.0, -toCam.x ) );
   float sway = sin( uTime * 1.05 + dot( iPos.xz, vec2( 0.21, 0.17 ) ) ) * 0.004 * position.y * position.y * iSize.y;
   vec3 wp = iPos + right * ( position.x * iSize.x + sway ) + vec3( 0.0, position.y * iSize.y, 0.0 );
-  // lean the card back a little toward the camera for views from above
   vec4 mvPosition = viewMatrix * vec4( wp, 1.0 );
   gl_Position = projectionMatrix * mvPosition;
   vShade = 1.0;
@@ -44,56 +44,75 @@ varying float vShade;
 #include <fog_pars_fragment>
 void main() {
   vec4 c = texture2D( uAtlas, vUv );
-  if ( c.a < 0.5 ) discard;
-  gl_FragColor = vec4( c.rgb / max( c.a, 0.001 ) * vShade, 1.0 );
+  if ( c.a < 0.45 ) discard;
+  gl_FragColor = vec4( c.rgb / c.a * vShade, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
 
 /**
- * Photograph each kind ({ id, variant }) from ANGLES directions. Returns
- * { frameOf(id, variant), size(id, variant) -> [w, h], material, atlas }.
+ * Photograph each kind ({ id, variant }) from ANGLES directions, lit by the sun
+ * and sky (with its own shadows, so crowns are dark within). Returns
+ * { info: Map(id|variant -> { frame, w, h }), material, atlas }.
  */
-export function bakeImpostors(renderer, kinds, mats, lights, { atlasSize = 4096, frame = 192 } = {}) {
+export function bakeImpostors(renderer, kinds, mats, { env = null, frame = 192, atlasSize = 4096 } = {}) {
   const cols = Math.floor(atlasSize / frame), need = kinds.length * ANGLES;
   const rows = Math.ceil(need / cols);
   const H = Math.min(atlasSize, THREE.MathUtils.ceilPowerOfTwo(rows * frame));
-  const rt = new THREE.WebGLRenderTarget(atlasSize, H, { samples: 4, type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+  const rt = new THREE.WebGLRenderTarget(atlasSize, H, { samples: 4, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+  rt.texture.colorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
-  for (const l of lights) scene.add(l);
-  scene.environment = lights.env ?? null;
-  scene.environmentIntensity = lights.envIntensity ?? 0.5;
+  const sun = new THREE.DirectionalLight(SUN_COLOR, 3.2);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+  scene.add(sun, sun.target, new THREE.HemisphereLight(0xbcd2ec, 0x6a6a48, 0.9));
+  scene.environment = env;
+  scene.environmentIntensity = 0.55;
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
   const info = new Map();
+  const prevViewport = renderer.getViewport(new THREE.Vector4()), prevScissor = renderer.getScissor(new THREE.Vector4());
   const prevTarget = renderer.getRenderTarget(), prevClear = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
-  const prevTime = plantUniforms.uTime.value, prevGust = plantUniforms.uGust.value;
+  const prevTime = plantUniforms.uTime.value, prevGust = plantUniforms.uGust.value, prevSun = plantUniforms.uSunView.value.clone();
+  const prevA2C = mats.leaf.alphaToCoverage;
+  mats.leaf.alphaToCoverage = false; mats.leaf.needsUpdate = true; // write full alpha, so the photograph's edges are clean
   plantUniforms.uTime.value = 0; plantUniforms.uGust.value = 0;
   renderer.setRenderTarget(rt);
   renderer.setClearColor(0x000000, 0);
   renderer.clear();
   renderer.setScissorTest(true);
   let slot = 0;
-  for (const { id, variant } of kinds) {
+  for (let ki = 0; ki < kinds.length; ki++) {
+    const { id, variant } = kinds[ki];
     const geo = plantGeometry(id, variant, 5, true);
     const merged = mergePlants([{ geo, x: 0, y: 0, z: 0 }]);
-    const meshes = plantMeshes(merged, mats, false);
+    const meshes = plantMeshes(merged, mats, true);
     for (const m of meshes) scene.add(m);
     const box = new THREE.Box3();
     for (const m of meshes) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); }
     const rad = Math.max(Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.z), Math.abs(box.max.z));
-    const h = box.max.y, half = Math.max(rad, h / 2) * 1.02;
+    const half = Math.max(rad, box.max.y / 2) * 1.03;
     // the card is square: `half` each side of the axis, from the ground up to 2 * half
     info.set(id + '|' + variant, { frame: slot, w: half * 2, h: half * 2 });
+    const sc = sun.shadow.camera, sr = half * 1.5;
+    Object.assign(sc, { left: -sr, right: sr, top: sr, bottom: -sr, near: 1, far: 200 + sr * 2 });
+    sc.updateProjectionMatrix();
+    sun.target.position.set(0, half, 0);
+    sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 100 + sr);
+    renderer.shadowMap.needsUpdate = true;
     for (let k = 0; k < ANGLES; k++) {
       const a = k / ANGLES * Math.PI * 2;
       cam.left = -half; cam.right = half; cam.top = half * 2; cam.bottom = 0;
       cam.position.set(Math.sin(a) * 200, 0, Math.cos(a) * 200);
       cam.lookAt(0, 0, 0);
       cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      plantUniforms.uSunView.value.copy(SUN_DIR).transformDirection(cam.matrixWorldInverse);
       const f = slot + k, x = (f % cols) * frame, y = Math.floor(f / cols) * frame;
       renderer.setViewport(x, y, frame, frame);
       renderer.setScissor(x, y, frame, frame);
+      if (ki === kinds.length - 1 && k === ANGLES - 1) rt.texture.generateMipmaps = true; // build the mips once, on the last shot
       renderer.render(scene, cam);
     }
     for (const m of meshes) { scene.remove(m); m.geometry.dispose(); }
@@ -101,20 +120,18 @@ export function bakeImpostors(renderer, kinds, mats, lights, { atlasSize = 4096,
   }
   renderer.setScissorTest(false);
   renderer.setRenderTarget(prevTarget);
+  renderer.setViewport(prevViewport); renderer.setScissor(prevScissor);
   renderer.setClearColor(prevClear, prevAlpha);
-  plantUniforms.uTime.value = prevTime; plantUniforms.uGust.value = prevGust;
-  for (const l of lights) scene.remove(l);
+  plantUniforms.uTime.value = prevTime; plantUniforms.uGust.value = prevGust; plantUniforms.uSunView.value.copy(prevSun);
+  mats.leaf.alphaToCoverage = prevA2C; mats.leaf.needsUpdate = true;
+  sun.shadow.dispose();
 
   const material = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uAtlas: { value: null }, uCols: { value: cols }, uFrame: { value: 0 }, uTime: plantUniforms.uTime }]),
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uAtlas: { value: null }, uCols: { value: cols }, uFrame: { value: new THREE.Vector2(frame / atlasSize, frame / H) } }]),
     vertexShader: vert, fragmentShader: frag, fog: true,
   });
   material.uniforms.uAtlas.value = rt.texture;
   material.uniforms.uTime = plantUniforms.uTime;
-  material.uniforms.uFrame.value = frame / atlasSize;
-  material.uniforms.uFrameV = { value: frame / H };
-  // frames are square in pixels; the atlas may be shorter than wide
-  material.vertexShader = material.vertexShader.replace('vUv = ( cell + vec2( position.x + 0.5, position.y ) ) * uFrame;', 'vUv = ( cell + vec2( position.x + 0.5, position.y ) ) * vec2( uFrame, uFrameV );').replace('uniform float uFrame;', 'uniform float uFrame;\nuniform float uFrameV;');
   return { info, material, atlas: rt.texture, rt };
 }
 

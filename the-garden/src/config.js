@@ -17,9 +17,9 @@ export const BASKET = { plants: 8, seeds: 30 };
 
 /** Quality levels: picked at start from the device, changeable in the menu. */
 export const QUALITY = {
-  low: { pixelRatio: 1, shadow: 1024, shadowRange: 28, atlas: 128, detail: 0.6, treeNear: 60, grass: 0.5, grassRange: 18, impostor: 128, antialias: false },
-  medium: { pixelRatio: 1.5, shadow: 2048, shadowRange: 40, atlas: 256, detail: 0.85, treeNear: 90, grass: 0.8, grassRange: 26, impostor: 192, antialias: true },
-  high: { pixelRatio: 2, shadow: 4096, shadowRange: 55, atlas: 256, detail: 1, treeNear: 130, grass: 1, grassRange: 34, impostor: 256, antialias: true },
+  low: { pixelRatio: 1, shadow: 1024, shadowRange: 28, atlas: 128, detail: 0.6, treeNear: 60, shrubNear: 24, herbNear: 18, grass: 0.5, grassRange: 18, impostor: 128, antialias: false },
+  medium: { pixelRatio: 1.5, shadow: 2048, shadowRange: 40, atlas: 256, detail: 0.85, treeNear: 90, shrubNear: 34, herbNear: 26, grass: 0.8, grassRange: 26, impostor: 192, antialias: true },
+  high: { pixelRatio: 2, shadow: 4096, shadowRange: 55, atlas: 256, detail: 1, treeNear: 130, shrubNear: 46, herbNear: 34, grass: 1, grassRange: 34, impostor: 256, antialias: true },
 };
 
 /** Game time: plants grow while she is in the garden, and a little while she is away. */

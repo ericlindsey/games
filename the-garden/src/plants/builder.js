@@ -63,7 +63,7 @@ export class Builder {
     if (pts.length < 2) return;
     const G = o.group === 'leaf' ? this.leaf : this.wood;
     // wood colours tint a bark texture that is itself mid-dark, so they are lifted
-    const lift = o.group === 'leaf' ? 1 : 2.4;
+    const lift = o.group === 'leaf' ? 1 : 1.9;
     const sides = Math.max(3, o.sides ?? 6), col = scalec(o.color ?? [0.3, 0.25, 0.2], lift), col2 = scalec(o.color2 ?? o.color ?? [0.3, 0.25, 0.2], lift);
     const bark = o.bark ?? 0, uvAround = o.uvAround ?? Math.max(1, Math.round(pts[0].r * 2 * Math.PI / 0.35));
     const cell = o.group === 'leaf' ? cellUV(o.cell ?? 'stem') : null;

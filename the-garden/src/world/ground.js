@@ -8,7 +8,7 @@ import { fbm, smoothstep, clamp } from '../util/noise.js';
 import { SEED } from '../config.js';
 import { heightAt, slopeAt } from './terrain.js';
 import { habitat, outcropDist } from './wild.js';
-import { GARDEN, pathDist, waterDist, onCourt } from './layout.js';
+import { GARDEN, POOL, pathDist, waterDist, onCourt } from './layout.js';
 import { groundTextures } from './surface.js';
 
 const C = (hex) => new THREE.Color(hex);
@@ -63,7 +63,12 @@ export function makeGround(scene) {
       uv[k * 2] = x; uv[k * 2 + 1] = z;
     }
     const idx = [];
-    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+      // no ground where the pool is sunk: the ruins build its floor and walls
+      const cx = tx + (i + 0.5) * STEP, cz = tz + (j + 0.5) * STEP;
+      if (Math.abs(cx - POOL.x) < POOL.hx && Math.abs(cz - POOL.z) < POOL.hz + 0.5) continue;
+      const a = j * n + i; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));

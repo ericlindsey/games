@@ -669,7 +669,7 @@ function conifer(b, sp, g) {
   const col = lin(P.leaf), lite = mixc(col, lin(0x7a9a50), 0.3);
   const type = P.type;
   const barkName = type === 'cypress' ? 'stringy' : type === 'pine' ? 'plated' : 'furrowed';
-  const barkCol = lin(type === 'pine' ? 0xa08068 : type === 'cypress' ? 0x8a6a58 : type === 'larch' ? 0x8a6e5e : 0x8a8078);
+  const barkCol = lin(type === 'pine' ? 0x907868 : type === 'cypress' ? 0x7e7068 : type === 'larch' ? 0x7e6e64 : 0x8e8a84);
   const sway = 0.1 + H * 0.012;
   const flexAt = (y) => sway * Math.pow(Math.max(0, y) / H, 1.6);
   const cardK = Math.max(0.35, Math.min(1, sc * 1.3)); // foliage masses shrink less than the tree
@@ -747,14 +747,14 @@ function conifer(b, sp, g) {
       const t = y / H, at = atY(y);
       for (let i = 0; i < 2; i++) {
         const az = y * 2.3 + i * 3.1;
-        bough(at.p, v3.norm([Math.cos(az) * 0.35, 1, Math.sin(az) * 0.35]), prof(t) * 1.8 + 0.3, r0 * 0.15 * (1 - t), 0, 0.2);
+        bough(at.p, v3.norm([Math.cos(az) * 0.35, 1, Math.sin(az) * 0.35]), prof(t) * 1.8 + 0.3, r0 * 0.15 * (1 - t), 0, 0.2, false);
       }
     }
-    const n = Math.round(H * W * 9 * b.q);
+    const n = Math.round(H * W * 15 * b.q);
     for (let i = 0; i < n; i++) {
       const t = Math.pow(b.rand(), 0.85) * 0.98, y = clear + t * (H - clear), az = b.r(0, 6.28), rr = prof(t) * b.r(0.7, 1.05);
       const p = [Math.cos(az) * rr, y, Math.sin(az) * rr], out = v3.norm([Math.cos(az), 0.3, Math.sin(az)]);
-      const d = v3.norm([Math.cos(az) * 0.35 + b.j(0.2), 1, Math.sin(az) * 0.35 + b.j(0.2)]), L = 1.15 * cardK * b.r(0.8, 1.2);
+      const d = v3.norm([Math.cos(az) * 0.35 + b.j(0.2), 1, Math.sin(az) * 0.35 + b.j(0.2)]), L = 0.78 * cardK * b.r(0.8, 1.2);
       spray(v3.sub(p, v3.mul(d, L * 0.45)), d, L, L * 0.75, out, mixc(col, lite, b.rand() * 0.35 + t * 0.15), 'cypress', 0.15);
     }
   } else if (type === 'cedar') { // great level tiers of flat foliage pads on long limbs

@@ -226,7 +226,7 @@ export function farTrees() {
  */
 export function overgrowth() {
   const r = rng(SEED + 90), out = [];
-  const put = (id, x, z) => out.push({ i: out.length, id, x, z, rot: r() * Math.PI * 2, variant: Math.floor(r() * 4) });
+  const put = (id, x, z) => out.push({ i: out.length, id, x, z, rot: r() * Math.PI * 2, variant: Math.floor(r() * 4), scale: 0.95 + r() * 0.35 });
   // brambles in the corners and along the walls
   for (const [x, z] of [[-13, -10], [13.5, -11], [-12, 10.5], [6, -11.5], [-4, 11.8], [15, 11], [-15, -1.5]]) put('bramble', x + (r() - 0.5), z + (r() - 0.5));
   // the old roses against the north wall
@@ -237,12 +237,12 @@ export function overgrowth() {
   for (const [x, z] of [[-6.5, -5.2], [4, 5.4], [-2, -5.8], [8.5, 1.5], [-12, -6], [12, 6], [-10, 12], [0, -11]]) put('ivy', x, z);
   // nettles, docks, thistles and rank grass in drifts through the beds
   const weeds = ['nettle', 'nettle', 'dock', 'thistle', 'rankGrass', 'rankGrass', 'rankGrass'];
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 320; i++) {
     const x = (r() * 2 - 1) * (GARDEN.hx - 1.2), z = (r() * 2 - 1) * (GARDEN.hz - 1.2);
-    if (onCourt(x, z, -1.5) && r() < 0.8) continue; // fewer on the paving
+    if (onCourt(x, z, -1.5) && r() < 0.7) continue; // fewer on the paving
     if (inPool(x, z)) continue;
     if (Math.abs(z) < 1.4 && x > 10) continue; // the way in from the gate stays passable
-    if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 1.1)) continue;
+    if (out.some((o) => Math.hypot(o.x - x, o.z - z) < 0.8)) continue;
     put(weeds[Math.floor(r() * weeds.length)], x, z);
   }
   return out;
