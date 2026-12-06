@@ -130,7 +130,8 @@ on every module there (and the stylesheet) when releasing.
    firing, drone-close, explosion, panel, relay, depot, ring, gate-open,
    overview (sector 4 from above the gate: ring spread, markers sized by
    distance), arrows (off-screen drones near and far), edge-kinds (velocity, ring and
-   gate arrows all off screen: they must look different), and phone
+   gate arrows all off screen: they must look different), edge-start (sector start,
+   looking sideways: faint ring arrows, grey shut-gate arrow), and phone
    portrait/landscape/start/panel, plus phone-clear (the long sector-clear
    message wrapping) (iPhone 13). Software WebGL runs at a few frames a second, so time-based
    things are driven with `drift.hold()` and `drift.step()`.

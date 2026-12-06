@@ -10,6 +10,14 @@ pieces and feel each one, on a phone first.
 
 ## v0.4 (this version)
 
+0.4.2: **everything stays tracked.** Ring arrows were shown only below 60%
+shields (by design since 0.2), the gate's only once open, and sleeping guards
+had no arrow (and no box beyond 1.5 km). Now every ring, the gate and every
+drone has a marker or an edge arrow at all times: ring arrows are faint with
+full shields, bright and bigger when you need one, very faint while recharging;
+the gate is grey until the sector is clear, then green; sleeping guards have
+faint boxes and arrows at any distance.
+
 0.4.1: **edge arrows by kind.** The arrow to where you're going looked like the
 ring and gate arrows. It is now an open chevron with the ⊕ prograde symbol
 beside it; ring arrows carry a +, gate arrows a small circle. Arrows also stay
@@ -73,7 +81,8 @@ Tweaks from the first play of 0.2:
   Passive shield regeneration is now off by default (a slider, 0–20/s).
 - HUD: blue diamond brackets and edge arrows for targets with health bars, ring
   markers (edge arrows when shields are under 60%), the gate (arrow when open),
-  an objective line; dormant guards are dimmed and get no edge arrows.
+  an objective line; dormant guards are dimmed and get no edge arrows (since
+  0.4.2 rings, the gate and sleeping guards always have arrows).
 - `tools/bot.mjs`: a bot pilot that plays sectors in simulated time.
 
 ## v0.1
