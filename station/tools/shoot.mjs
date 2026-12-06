@@ -31,7 +31,10 @@ export const VIEWS = [
   { name: 'town', hash: '#warp=0', eval: "station.goTo('town'); " + SUNNY },
   { name: 'lift', hash: '#warp=0', eval: "station.goTo('lift'); " + SUNNY },
   { name: 'ride', hash: '#warp=0', eval: "station.goTo('ride'); " + SUNNY },
-  { name: 'hub', hash: '#warp=0', eval: "station.goTo('hub'); " + SUNNY },
+  { name: 'hub', hash: '#warp=0', eval: "station.goTo('hub'); station.holdJump(); " + SUNNY },
+  { name: 'hub-out', hash: '#warp=0', eval: "station.goTo('hub'); station.player.e[1] = 6; station.player.surf = { type: 'hub' }; station.look(180, 15); " + SUNNY },
+  { name: 'town-outside', hash: '#view=outside&diameter=300&width=60&deck=15&warp=0', eval: "station.spin = 0; station.outside.zoom = 0.3; station.outside.yaw = 0.3; station.outside.pitch = 1.15" },
+  { name: 'plaza-window', hash: '#warp=0', eval: "station.goTo('lift'); station.player.surf = { type: 'floor' }; station.player.e[2] = 40; station.look(0, 12); station.spin = station.spinForHighest('sun') - 0.6" },
   { name: 'float', hash: '#warp=0', eval: "station.goTo('float'); " + SUNNY },
 ];
 

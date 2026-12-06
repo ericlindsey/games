@@ -43,15 +43,20 @@ float across it and ride another lift down.
   accelerate at 0.15 g to ~20 m/s (Shift, or Ride again while moving:
   express, 3× the acceleration, 4× the speed); the readout gives the felt
   gravity (ω²r plus the car's acceleration) and the sideways Coriolis push
-  (2ωv, spinward going up). You leave a car at the hub through its open roof.
+  (2ωv, spinward going up). At the top a car rises into the hub until its
+  floor is flush with the hub's wall (`carUp`; liftTravel = R − hubR), so you
+  walk out through its doors and back in; its glass sides keep you out
+  elsewhere, and an empty shaft's opening has a rail round it. In a hub too
+  small for that (hubR < carH + 2) the car stops below the wall and you
+  leave by its open roof.
   The motion code, the meshes and the shader's `inShaft()` all place the
   shafts from `shaftHalf` and `carZ` (layout.js).
 - **The hub** is small (3% of the ring's radius, so 0.03 g at its wall at the
   defaults). In flight your body keeps its orientation against the stars, so
-  the hub turns round you; on a near-weightless surface in the hub (never out
-  in the ring, however low its gravity) an orange line shows where a push-off
-  toward your view would carry you (`predictPath`, the same
-  code as the flight).
+  the hub turns round you. Jump / Push off goes when you let go of it: while
+  you hold it on a near-weightless surface in the hub (never out in the ring,
+  however low its gravity) an orange line and dot show where it would carry
+  you (`predictPath`, the same code as the flight), so you can aim.
 - **Camera**: a quaternion in the station frame (`qCam` in main.js), so
   floating past the axis never flips it. On a surface it turns with you round
   the ring and is rolled level with the surface's up, fast in firm gravity and
@@ -94,7 +99,13 @@ float across it and ride another lift down.
   r = R − h, in the mesh, the walker's collisions (`buildingLocal`) and the
   shadow rays (`hitTown`) alike. Facades are procedural in the shader (kind 10):
   storeys, mullions, shop signs, and rooms seen through the windows by
-  interior mapping (`room()`). The trees, lamps, benches and shrubs keep out.
+  interior mapping (`room()`, inside `facade()`). The outer row backs onto the
+  side walls, and from outside the hull its windows show in the wall's
+  exterior (the same `facade()`; from inside the wall stays plain). Beside
+  each plaza the side walls have one tall window, sill to head height and as
+  long as the plaza (`byLifts()` in `sideGlass()`; the wall posts are left
+  out there, in the mesh and in `occl()`). The trees, lamps, benches and
+  shrubs keep out.
 - **Aliasing from afar**: bays are ~15 m and glazing bars ~5 m apart, and a
   bar is left out (as glass) where the pixel footprint (`gPx`) is over 2.5×
   its width, for the window holes and their shadows alike. Steel beams (kind
@@ -183,7 +194,8 @@ on every module there when releasing, so a cached old file never mixes in.
   `station.js`); bigger rings space them out.
 - Walking: forward is the view projected onto the surface; right = forward ×
   up, with up the surface's up (−r̂ on the deck, in a car and on the hub wall).
-- Input: Space (or the Jump / Push off button) jumps; E (or Ride) runs a lift,
+- Input: Space (or the Jump / Push off button) jumps when released (hold to
+  aim in the hub); E (or Ride) runs a lift,
   and pressed again while it moves toggles express; Shift runs, and makes a
   lift go express while held.
 
@@ -193,8 +205,10 @@ on every module there when releasing, so a cached old file never mixes in.
 2. `node tools/shoot.mjs --out <dir>` and look at every picture. It fails on any
    console error or shader compile error. Views: default (sun streaming in),
    moon, earth (zoomed), outside, big-ring, small-ring, town, lift (in a car
-   at the deck), ride (half way up, the twin car passing), hub (in a car at the hub, with the aim
-   line), float (drifting across the hub). In this container's
+   at the deck), ride (half way up, the twin car passing), hub (in a car at
+   the hub, holding Push off: the aim line), hub-out (on the hub wall beside
+   a car standing in the hub), town-outside (a small ring from above),
+   plaza-window (the tall window by the lifts), float (drifting across the hub). In this container's
    software WebGL a Moon-filled frame takes tens of seconds, so the whole run
    takes several minutes; that is the CPU renderer, not the game.
 3. For input or layout changes, also check a phone viewport (Playwright
@@ -203,7 +217,7 @@ on every module there when releasing, so a cached old file never mixes in.
 Console handle (`window.station`): `set(key, value)`, `aim('moon'|'earth'|'sun')`,
 `spin` (get/set), `spinForHighest(target)`, `setMode('inside'|'outside')`,
 `look(yawDeg, pitchDeg)` (relative to the local floor), `view` (the same, read back), `aimShown` (is the orange push-off line up),
-`jump()`,
+`jump()`, `holdJump()` / `releaseJump()`,
 `goTo('town'|'lift'|'ride'|'hub'|'float')`, `params`, `player` (the walker:
 `e` eye position, `v` velocity, `surf`, `felt`, `lastJump`), `cars`, `layout`,
 `frameMs`.

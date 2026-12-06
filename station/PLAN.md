@@ -7,7 +7,19 @@ curvature, the spin, the windows and the light feel like at a given size and
 gravity, in orbit low over the Moon (default: the Moon 90° across, half lit,
 with the Earth half lit too).
 
-## v0.4.2 (this version)
+## v0.4.3 (this version)
+
+- Push off (and Jump) goes when you let go: hold it in the hub to see the
+  orange line and dot, aim with the view, release to fly.
+- Lift cars rise into the hub until their floor is flush with its wall, so
+  you walk out of them through their doors (and back in) instead of
+  floating out of the roof. Empty shaft openings have a rail round them.
+- From outside, the side walls of the towns show the offices behind them: the
+  outer row of buildings' windows, in the hull's exterior only.
+- Beside each lift plaza the side walls have one tall window filling the gap
+  between the buildings, with no wall posts across it.
+
+## v0.4.2
 
 - The orange push-off line and its landing dot show only in the hub, never
   out in the ring, however low its gravity.

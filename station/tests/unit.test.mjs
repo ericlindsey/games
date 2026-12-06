@@ -159,7 +159,7 @@ test('a lift ride to the hub: Coriolis pushes you spinward on the way up', () =>
   }
   near(cars[0].d, L.liftTravel, 1e-6, 'at the top');
   near(cars[1].d, 0, 1e-6, 'twin at the deck');
-  near(Math.hypot(P.e[0], P.e[1]), L.hubR + L.carH - EYE, 1e-6, 'standing in the car');
+  near(Math.hypot(P.e[0], P.e[1]), L.R - L.liftTravel - EYE, 1e-6, 'standing in the car');
   near(P.e[2], cars[0].zc, 0.3, 'still in its half of the shaft');
   near(side, (2 * w * 20) / G0, 0.01, 'spinward 2ωv at top speed');
   assert.ok(t < 70, `ride took ${t.toFixed(0)} s`);
@@ -200,7 +200,7 @@ test('walking from the deck into either car of a pair', () => {
 test('pushing off in the hub: the predicted path is the path flown', () => {
   const p = defaults(), L = computeLayout(p), w = spinFor(L.R, 1).omega, cars = makeCars(L);
   const P = makePlayer(L, 0, 0);
-  P.e = [L.hubR + L.carH - EYE, 0, cars[1].zc]; P.surf = { type: 'car', c: 1 };
+  P.e = [L.R - L.liftTravel - EYE, 0, cars[1].zc]; P.surf = { type: 'car', c: 1 };
   const look = [-1, 0.2, 0.1];
   const pred = predictPath(L, cars, P, w, look, 60, 0.1);
   assert.ok(pred.landed, 'lands somewhere');
@@ -209,6 +209,39 @@ test('pushing off in the hub: the predicted path is the path flown', () => {
   const end = pred.pts.at(-1);
   near(Math.hypot(P.e[0] - end[0], P.e[1] - end[1], P.e[2] - end[2]), 0, 1e-6);
   assert.ok(['hub', 'cap', 'car'].includes(P.surf.type), P.surf.type);
+});
+
+test('at the hub a car stands flush with its wall: walk out through its doors and back in', () => {
+  const p = defaults(), L = computeLayout(p), w = spinFor(L.R, 1).omega, cars = makeCars(L);
+  assert.ok(L.carUp);
+  near(L.R - L.liftTravel, L.hubR, 1e-9, 'car floor at the hub wall');
+  const P = makePlayer(L, 0, 0);
+  P.e = [L.hubR - EYE, 0, cars[1].zc]; P.surf = { type: 'car', c: 1 };
+  const walk = (vy, vz, secs) => { for (let t = 0; t < secs; t += 1 / 60) stepPlayer(L, cars, P, w, { walk: [0, vy, vz] }, 1 / 60); };
+  walk(1.2, 0, 3);
+  assert.equal(P.surf.type, 'hub', 'out through the door');
+  near(Math.hypot(P.e[0], P.e[1]), L.hubR - EYE, 1e-6);
+  walk(-1.2, 0, 3);
+  assert.deepEqual(P.surf, { type: 'car', c: 1 }, 'and back in');
+  // its glass sides keep you out: from the hub beside the car, walking at it along the axis
+  P.e = [L.hubR - EYE, 0, cars[1].zc + L.shaftHalf + 1]; P.surf = { type: 'hub' };
+  walk(0, -1.2, 3);
+  assert.equal(P.surf.type, 'hub');
+  assert.ok(P.e[2] - cars[1].zc >= L.shaftHalf, 'stopped at the car');
+  // the other shaft's opening (its car is down at the deck) has a rail round it
+  P.e = [L.hubR - EYE, -(L.shaftHalf + 1), cars[0].zc]; P.surf = { type: 'hub' };
+  walk(1.2, 0, 3);
+  assert.equal(P.surf.type, 'hub');
+  assert.ok(P.e[1] <= -L.shaftHalf, 'stopped at the rail');
+});
+
+test('floating into a car in the hub from the side: its glass stops you', () => {
+  const p = defaults(), L = computeLayout(p), w = spinFor(L.R, 1).omega, cars = makeCars(L);
+  const P = makePlayer(L, 0, 0);
+  P.e = [L.hubR - 1.5, 0, cars[1].zc + 6]; P.v = [0, 0, -1]; P.air = true;   // drifting along the axis at the car's middle height
+  for (let i = 0; i < 600 && P.air; i++) stepPlayer(L, cars, P, w, { walk: [0, 0, 0] }, 1 / 60);
+  assert.notEqual(P.surf.type, 'car');
+  assert.ok(P.e[2] - cars[1].zc >= L.carHalf, `still outside it (${(P.e[2] - cars[1].zc).toFixed(2)} m from its middle)`);
 });
 
 test('towns: buildings fit between boulevard and walls, under the ceiling, and no trees grow in them', () => {

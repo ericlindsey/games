@@ -15,6 +15,7 @@ export class Controls {
     this.keys = new Set();
     this.wheel = 0;
     this.jump = false;
+    this.jumpHeld = false;  // Space / the Jump button is down: aiming; the jump goes on release
     this.use = false;
 
     canvas.addEventListener('pointerdown', (e) => this.down(e));
@@ -27,12 +28,12 @@ export class Controls {
       if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
       if (e.target instanceof HTMLInputElement) e.target.blur();   // WASD walks, not nudges a slider
       if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter')) e.target.blur();
-      if (!e.repeat && e.code === 'Space') { this.jump = true; e.preventDefault(); }
+      if (e.code === 'Space') { if (!e.repeat) this.holdJump(); e.preventDefault(); }
       if (!e.repeat && e.code === 'KeyE') this.use = true;
       this.keys.add(e.code);
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'Space') this.releaseJump(); });
+    window.addEventListener('blur', () => { this.keys.clear(); this.cancelJump(); });
   }
 
   down(e) {
@@ -92,8 +93,12 @@ export class Controls {
   takeWheel() { const w = this.wheel; this.wheel = 0; return w; }
 
   pressJump() { this.jump = true; }
+  /** Press and hold to aim (the push-off line shows); the jump goes when released. */
+  holdJump() { this.jumpHeld = true; }
+  releaseJump() { if (this.jumpHeld) this.jump = true; this.jumpHeld = false; }
+  cancelJump() { this.jumpHeld = false; }
   pressUse() { this.use = true; }
-  /** True once per press of Space / the Jump button. */
+  /** True once per release of Space / the Jump button (or a pressJump()). */
   takeJump() { const j = this.jump; this.jump = false; return j; }
   /** True once per press of E / the Ride button. */
   takeUse() { const u = this.use; this.use = false; return u; }

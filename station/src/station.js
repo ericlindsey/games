@@ -19,7 +19,7 @@
 
 import * as THREE from 'three';
 import { stationVertex, stationFragment } from './stationShader.js';
-import { rng, SPECIES, MAX_BUILDINGS } from './layout.js';
+import { rng, SPECIES, MAX_BUILDINGS, spokeOffset } from './layout.js';
 
 export { computeLayout } from './layout.js';
 
@@ -31,7 +31,7 @@ export function makeUniforms() {
   const u = {};
   for (const k of ['uR', 'uH', 'uHW', 'uCeilN', 'uCeilFill', 'uCeilHalfZ', 'uSideN', 'uSideFill', 'uSideLo', 'uSideHi',
     'uSpokeN', 'uSpokeR', 'uHubR', 'uHubHalfL', 'uRibN', 'uRibD', 'uTreeN', 'uTreeRows', 'uCrownH',
-    'uShaftHalf', 'uCarZ', 'uZoneAng', 'uZoneHalf', 'uStreetHW', 'uBldN',
+    'uShaftHalf', 'uCarZ', 'uZoneAng', 'uZoneHalf', 'uPlaza', 'uStreetHW', 'uBldN',
     'uPathHW', 'uBedW', 'uLampN', 'uLampZ', 'uLampH', 'uCabin', 'uBounce']) u[k] = { value: 0 };
   for (const k of ['uSunDir', 'uSunCol', 'uMoonDir', 'uMoonCol']) u[k] = { value: new THREE.Vector3() };
   u.uPxAngle = { value: 0.001 };     // radians per pixel (set each frame): for drawing thin far things
@@ -50,7 +50,7 @@ export function applyLayout(u, L) {
     uRibN: L.ribN, uRibD: L.ribD,
     uTreeN: L.treeN, uTreeRows: L.treeRows, uCrownH: L.crownH,
     uPathHW: L.pathHW, uBedW: L.bedW, uLampN: L.lampN, uLampZ: L.lampZ, uLampH: L.lampH,
-    uShaftHalf: L.shaftHalf, uCarZ: L.carZ, uZoneAng: L.zoneAng, uZoneHalf: L.zoneHalf, uStreetHW: L.streetHW, uBldN: L.buildings.length,
+    uShaftHalf: L.shaftHalf, uCarZ: L.carZ, uZoneAng: L.zoneAng, uZoneHalf: L.zoneHalf, uPlaza: L.plaza, uStreetHW: L.streetHW, uBldN: L.buildings.length,
   };
   for (const k in set) u[k].value = set[k];
   L.buildings.forEach((b, i) => {
@@ -338,7 +338,9 @@ export function buildStation(L, shared, tex, quality) {
   for (let k = 0; k < L.ribN; k++) {
     const ang = (k * TAU) / L.ribN;
     ribs.add(box, placeAt(ang, rc + L.ribD / 2, 0, 0, L.ribW, L.ribD, 2 * HW));
-    for (const side of [1, -1]) ribs.add(box, placeAt(ang, (rc + R) / 2, side * (HW - L.ribD / 2), 0, L.ribW, H, L.ribD));
+    // posts down the walls, but not across the tall windows by the lifts
+    const byLift = L.plaza > 0 && Math.abs(spokeOffset(ang, L.spokeN)) * R < L.plaza - 1 + L.ribW;
+    if (!byLift) for (const side of [1, -1]) ribs.add(box, placeAt(ang, (rc + R) / 2, side * (HW - L.ribD / 2), 0, L.ribW, H, L.ribD));
   }
   group.add(new THREE.Mesh(ribs.build(), mat(6, THREE.FrontSide, [tex.hull])));
 
