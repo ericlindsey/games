@@ -35,20 +35,22 @@ float across it and ride another lift down.
   √(2·0.4·(2.25 g − g_felt)): jumps scale with the gravity you feel, which
   includes running spin- or antispinward ((ωr + v)²/r). Player physics runs
   at the real spin rate in real time (the time-rate slider is for the sky).
-- **Lifts**: one glass shaft per spoke, deck to hub, with two cars side by side
-  along the axis (car 2k at −z, 2k + 1 at +z; named 1A, 1B, …). The two are a
-  counterweighted pair: riding either sends both, one up and one down, so
+- **Lifts**: two square glass shafts per spoke, deck to hub, at z = ±`carZ`
+  (25 m, so 50 m apart; on narrower rings 1.5 m in from the walls, and side
+  by side on the narrowest), one car in each (car 2k at −z, 2k + 1 at +z;
+  named 1A, 1B, …). The two cars are a counterweighted pair: riding either sends both, one up and one down, so
   every spoke always has a car at the deck and one at the hub. Cars
   accelerate at 0.15 g to ~20 m/s (Shift, or Ride again while moving:
   express, 3× the acceleration, 4× the speed); the readout gives the felt
   gravity (ω²r plus the car's acceleration) and the sideways Coriolis push
   (2ωv, spinward going up). You leave a car at the hub through its open roof.
-  The shaft is `shaftHalf` across and `shaftHalfZ` along the axis (layout.js);
-  the motion code, the meshes and the shader's `inShaft()` all use both.
+  The motion code, the meshes and the shader's `inShaft()` all place the
+  shafts from `shaftHalf` and `carZ` (layout.js).
 - **The hub** is small (3% of the ring's radius, so 0.03 g at its wall at the
   defaults). In flight your body keeps its orientation against the stars, so
-  the hub turns round you; on a near-weightless surface an orange line shows
-  where a push-off toward your view would carry you (`predictPath`, the same
+  the hub turns round you; on a near-weightless surface in the hub (never out
+  in the ring, however low its gravity) an orange line shows where a push-off
+  toward your view would carry you (`predictPath`, the same
   code as the flight).
 - **Camera**: a quaternion in the station frame (`qCam` in main.js), so
   floating past the axis never flips it. On a surface it turns with you round
@@ -74,7 +76,7 @@ float across it and ride another lift down.
   (`src/stationShader.js`, `occl()`): each point tests a ray toward the Sun
   against the floor shell, ceiling (with its window grid and the shaft holes),
   side walls (with theirs), hub (with its end windows and shaft openings), the
-  ribs, the nearest town's buildings (boxes, from uniform arrays: every town is
+  ribs, the nearest town's buildings (bent boxes, from uniform arrays: every town is
   the same), and the nearest tree crowns (ellipsoids read from a float data
   texture, two texels per tree). The glass lift shafts cast no shadow. No shadow maps, so window
   light is exact at any ring size. The same `ceilGlass()` / `sideGlass()`
@@ -87,7 +89,10 @@ float across it and ride another lift down.
 - **Towns**: round each spoke (±18% of the spoke spacing) the skylight and side
   windows close and the park gives way to a paved boulevard, a plaza at the
   lift, and blocks of shops and offices (`layoutBuildings` in layout.js, at
-  most 16 per town, mirrored). Facades are procedural in the shader (kind 10):
+  most 16 per town, mirrored). Buildings are bent to the ring: each spans an
+  arc of the floor between two radial end walls, with its roof the cylinder
+  r = R − h, in the mesh, the walker's collisions (`buildingLocal`) and the
+  shadow rays (`hitTown`) alike. Facades are procedural in the shader (kind 10):
   storeys, mullions, shop signs, and rooms seen through the windows by
   interior mapping (`room()`). The trees, lamps, benches and shrubs keep out.
 - **Aliasing from afar**: bays are ~15 m and glazing bars ~5 m apart, and a
@@ -197,7 +202,7 @@ on every module there when releasing, so a cached old file never mixes in.
 
 Console handle (`window.station`): `set(key, value)`, `aim('moon'|'earth'|'sun')`,
 `spin` (get/set), `spinForHighest(target)`, `setMode('inside'|'outside')`,
-`look(yawDeg, pitchDeg)` (relative to the local floor), `view` (the same, read back),
+`look(yawDeg, pitchDeg)` (relative to the local floor), `view` (the same, read back), `aimShown` (is the orange push-off line up),
 `jump()`,
 `goTo('town'|'lift'|'ride'|'hub'|'float')`, `params`, `player` (the walker:
 `e` eye position, `v` velocity, `surf`, `felt`, `lastJump`), `cars`, `layout`,

@@ -438,10 +438,13 @@ function level(up, rate, dt) {
   qCam.premultiply(qTmp.setFromAxisAngle(f, angle * Math.min(1, rate * dt)));
 }
 
+/** In the hub (or a car at the top of its shaft), not out in the ring however low its gravity. */
+const inHub = () => Math.hypot(P.e[0], P.e[1]) < layout.hubR + layout.carH && Math.abs(P.e[2]) < layout.hubHalfL;
+
 let aimT = 0;
 /** In near-weightlessness, show where a push-off toward the view would carry you. */
 function updateAim(inside, om, fwd) {
-  const show = inside && !P.air && P.felt.g < 0.1;
+  const show = inside && !P.air && P.felt.g < 0.1 && inHub();
   aimLine.visible = aimEnd.visible = show;
   if (!show || performance.now() - aimT < 80) return;
   aimT = performance.now();
@@ -472,7 +475,7 @@ function updateHud(inside) {
   else if (car && carAtBottom(car)) text = `A glass lift to the hub · Ride ▲${k('E')} to go up; its twin comes down`;
   else if (car && carAtTop(layout, car)) text = `At the hub, nearly weightless · look up and Push off${k('Space')}: the orange line is your path`;
   else if (P.air && r < layout.hubR) text = 'Floating: you hold still against the stars while the hub turns round you';
-  else if (!P.air && P.felt.g < 0.1) text = `Push off${k('Space')} where you look: the orange line is your path · land in a lift to ride down`;
+  else if (!P.air && P.felt.g < 0.1 && inHub()) text = `Push off${k('Space')} where you look: the orange line is your path · land in a lift to ride down`;
   promptEl.textContent = text;
   promptEl.hidden = !text;
 }
@@ -529,6 +532,7 @@ window.station = {
   get cars() { return cars; },
   look: setView,
   get view() { return getView(); },
+  get aimShown() { return aimLine.visible; },
   jump: () => controls.pressJump(),
   goTo,
   get layout() { return layout; },

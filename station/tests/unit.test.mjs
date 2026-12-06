@@ -220,9 +220,45 @@ test('towns: buildings fit between boulevard and walls, under the ceiling, and n
       assert.ok(Math.abs(b.z) + b.hz <= L.HW - 1, 'inside the walls');
       assert.ok(Math.abs(b.z) - b.hz >= L.streetHW - 1e-9, 'off the boulevard');
       assert.ok(Math.abs(b.s) + b.hs <= L.zoneHalf + 1e-9, 'inside the town');
-      assert.ok(Math.abs(b.s) - b.hs >= L.shaftHalf + 4 || Math.abs(b.z) - b.hz >= L.shaftHalfZ + 4, 'clear of the lift');
+      assert.ok(Math.abs(b.s) - b.hs >= L.shaftHalf + 4, 'clear of the lifts');
     }
     for (const t of L.trees) if (!t.gone) assert.ok(!L.inZone(t.angle), 'tree in a town');
+  }
+});
+
+test("a spoke's two shafts stand ~50 m apart, or near the walls on narrower rings", () => {
+  near(2 * computeLayout(defaults()).carZ, 50, 1e-9);
+  for (const over of [{ diameter: 400, width: 30, deck: 8 }, { diameter: 200, width: 20, deck: 6 }]) {
+    const L = computeLayout({ ...defaults(), ...over });
+    assert.ok(L.spokeN > 0);
+    const gap = L.HW - (L.carZ + L.shaftHalf);
+    assert.ok(gap >= 1 && gap <= 2, `${gap.toFixed(2)} m from the wall`);
+  }
+  const L = computeLayout({ ...defaults(), diameter: 40, width: 10, deck: 4, gravity: 0.3 });
+  assert.ok(L.spokeN > 0 && L.carZ >= L.shaftHalf + 0.3 - 1e-9, 'the narrowest: side by side, not overlapping');
+});
+
+test('buildings follow the curve: a roof is level from end to end', () => {
+  const p = { ...defaults(), diameter: 400, width: 60, deck: 15 }, L = computeLayout(p), w = spinFor(L.R, 1).omega, cars = makeCars(L);
+  const i = L.buildings.findIndex((b) => b.s > 0 && b.z > 0), b = L.buildings[i];
+  const ang = (b.s - b.hs + 1) / L.R, er = L.R - b.h - EYE;
+  const P = makePlayer(L, 0, 0);
+  P.e = [er * Math.cos(ang), er * Math.sin(ang), b.z]; P.surf = { type: 'roof', b: i, k: 0 };
+  let rMin = Infinity, rMax = 0;
+  while (Math.atan2(P.e[1], P.e[0]) * L.R < b.s + b.hs - 1) {
+    stepPlayer(L, cars, P, w, { walk: [-Math.sin(Math.atan2(P.e[1], P.e[0])) * 1.4, Math.cos(Math.atan2(P.e[1], P.e[0])) * 1.4, 0] }, 1 / 60);
+    const r = Math.hypot(P.e[0], P.e[1]); rMin = Math.min(rMin, r); rMax = Math.max(rMax, r);
+  }
+  assert.equal(P.surf.type, 'roof', 'still on the roof at the far end');
+  near(rMax - rMin, 0, 1e-6, 'the roof is the cylinder r = R − h');
+  // and its walls stand on the floor at both ends: a walker is stopped at either end
+  for (const end of [-1, 1]) {
+    const Q = makePlayer(L, (b.s + end * (b.hs + 2)) / L.R, b.z);
+    for (let t = 0; t < 4; t += 1 / 60) {
+      const a = Math.atan2(Q.e[1], Q.e[0]);
+      stepPlayer(L, cars, Q, w, { walk: [Math.sin(a) * end * 1.4, -Math.cos(a) * end * 1.4, 0] }, 1 / 60);
+    }
+    near(Math.abs(Math.atan2(Q.e[1], Q.e[0]) * L.R - b.s), b.hs + 0.3, 0.35, 'stopped at the wall');
   }
 });
 

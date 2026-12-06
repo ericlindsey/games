@@ -96,8 +96,8 @@ function frameAt(ang) {
 
 /**
  * Where a point is relative to the nearest shaft: across (straight, along t̂ of
- * the spoke), radial, axial; and which car's half of the shaft it is in (c),
- * with cz its axial offset from that car's centre.
+ * the spoke), radial, axial; which of the spoke's two shafts (and so cars) it
+ * is nearer (c, by the sign of z), and cz its axial offset from that shaft's centre.
  */
 function shaftLocal(L, x, y, z) {
   const ang = Math.atan2(y, x);
@@ -107,13 +107,14 @@ function shaftLocal(L, x, y, z) {
   const j = z >= 0 ? 1 : 0;
   return { k, across: -s * x + c * y, along: c * x + s * y, z, c: 2 * k + j, cz: z - (j ? 1 : -1) * L.carZ };
 }
-const inShaft = (L, q, m = 0) => Math.abs(q.across) < L.shaftHalf + m && Math.abs(q.z) < L.shaftHalfZ + m;
+const inShaft = (L, q, m = 0) => Math.abs(q.across) < L.shaftHalf + m && Math.abs(q.cz) < L.shaftHalf + m;
 
 /** A building of the nearest town in its own box frame: x along the ring, u up from the floor, z across. */
+/** A point in a building's bent frame: x arc length along the floor from its centre, u height above the floor, z across. */
 function buildingLocal(L, b, k, x, y, z) {
   const ac = (k * TAU) / L.spokeN + b.s / L.R;
   const c = Math.cos(ac), s = Math.sin(ac);
-  return { x: -s * x + c * y, u: L.R - (c * x + s * y), z: z - b.z };
+  return { x: Math.atan2(-s * x + c * y, c * x + s * y) * L.R, u: L.R - len2(x, y), z: z - b.z };
 }
 
 // ----------------------------------------------------------------- player ----
@@ -451,10 +452,10 @@ function collide(L, cars, P, w) {
 }
 
 function pushOutOfShaft(L, P, q) {
-  const H = L.shaftHalf + MARGIN, Hz = L.shaftHalfZ + MARGIN;
-  const ox = H - Math.abs(q.across), oz = Hz - Math.abs(q.z);
+  const H = L.shaftHalf + MARGIN;
+  const ox = H - Math.abs(q.across), oz = H - Math.abs(q.cz);
   if (ox < oz) { setShaftLocal(L, P, q.k, Math.sign(q.across || 1) * H, len2(P.e[0], P.e[1]), P.e[2]); killTangential(P); }
-  else { P.e[2] = Math.sign(q.z || 1) * Hz; P.v[2] = 0; }
+  else { P.e[2] += Math.sign(q.cz || 1) * oz; P.v[2] = 0; }
 }
 
 function killInward(P) {

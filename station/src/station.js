@@ -31,7 +31,7 @@ export function makeUniforms() {
   const u = {};
   for (const k of ['uR', 'uH', 'uHW', 'uCeilN', 'uCeilFill', 'uCeilHalfZ', 'uSideN', 'uSideFill', 'uSideLo', 'uSideHi',
     'uSpokeN', 'uSpokeR', 'uHubR', 'uHubHalfL', 'uRibN', 'uRibD', 'uTreeN', 'uTreeRows', 'uCrownH',
-    'uShaftHalf', 'uShaftHalfZ', 'uZoneAng', 'uZoneHalf', 'uStreetHW', 'uBldN',
+    'uShaftHalf', 'uCarZ', 'uZoneAng', 'uZoneHalf', 'uStreetHW', 'uBldN',
     'uPathHW', 'uBedW', 'uLampN', 'uLampZ', 'uLampH', 'uCabin', 'uBounce']) u[k] = { value: 0 };
   for (const k of ['uSunDir', 'uSunCol', 'uMoonDir', 'uMoonCol']) u[k] = { value: new THREE.Vector3() };
   u.uPxAngle = { value: 0.001 };     // radians per pixel (set each frame): for drawing thin far things
@@ -50,7 +50,7 @@ export function applyLayout(u, L) {
     uRibN: L.ribN, uRibD: L.ribD,
     uTreeN: L.treeN, uTreeRows: L.treeRows, uCrownH: L.crownH,
     uPathHW: L.pathHW, uBedW: L.bedW, uLampN: L.lampN, uLampZ: L.lampZ, uLampH: L.lampH,
-    uShaftHalf: L.shaftHalf, uShaftHalfZ: L.shaftHalfZ, uZoneAng: L.zoneAng, uZoneHalf: L.zoneHalf, uStreetHW: L.streetHW, uBldN: L.buildings.length,
+    uShaftHalf: L.shaftHalf, uCarZ: L.carZ, uZoneAng: L.zoneAng, uZoneHalf: L.zoneHalf, uStreetHW: L.streetHW, uBldN: L.buildings.length,
   };
   for (const k in set) u[k].value = set[k];
   L.buildings.forEach((b, i) => {
@@ -440,15 +440,15 @@ export function buildStation(L, shared, tex, quality) {
 }
 
 /**
- * Lift shafts (corner posts, a middle post pair between the two cars and a
- * frame every ~40 m, from the deck to the hub, with a doorway for each car at
- * the deck) and two cars in each. The cars are built at angle 0 with their
- * floor at the origin (+x is down, toward the rim) and moved by main.js each frame.
+ * Lift shafts, two per spoke at z = ±carZ (four corner posts and a square
+ * frame every ~40 m, from the deck to the hub, with a doorway at the deck),
+ * and a car in each. The cars are built at angle 0 with their floor at the
+ * origin (+x is down, toward the rim) and moved by main.js each frame.
  */
 function buildLifts(L, group, glass, cars, mat, tex, shared) {
   const box = template(new THREE.BoxGeometry(1, 1, 1));
   const steel = new Merger();
-  const { R, hubR, shaftHalf: S, shaftHalfZ: SZ, carHalf: C, carH } = L;
+  const { R, hubR, shaftHalf: S, carHalf: C, carH } = L;
   const rc = R - L.H;
   const post = 0.32;
   const nFrames = Math.max(1, Math.round((rc - hubR) / 40));
@@ -462,25 +462,24 @@ function buildLifts(L, group, glass, cars, mat, tex, shared) {
     m.setPosition(pa.clone().add(pb).multiplyScalar(0.5));
     steel.add(box, m);
   };
-  const e = S - post / 2, ez = SZ - post / 2;
-  const frameAt = (ang, r, w) => {
-    beam(ang, [r, -e, -ez], [r, e, -ez], w); beam(ang, [r, -e, ez], [r, e, ez], w);
-    beam(ang, [r, -e, 0], [r, e, 0], w * 0.8);           // between the two cars
-    beam(ang, [r, -e, -ez], [r, -e, ez], w); beam(ang, [r, e, -ez], [r, e, ez], w);
+  const e = S - post / 2;
+  const frameAt = (ang, r, w, zc) => {
+    beam(ang, [r, -e, zc - e], [r, e, zc - e], w); beam(ang, [r, -e, zc + e], [r, e, zc + e], w);
+    beam(ang, [r, -e, zc - e], [r, -e, zc + e], w); beam(ang, [r, e, zc - e], [r, e, zc + e], w);
   };
-  for (let k = 0; k < L.spokeN; k++) {
-    const ang = (k * TAU) / L.spokeN;
-    for (const a of [-e, e]) for (const z of [-ez, 0, ez]) beam(ang, [R, a, z], [hubR - 0.2, a, z], z ? post : post * 0.7);
-    for (let i = 0; i <= nFrames; i++) frameAt(ang, rc - ((rc - hubR) * i) / nFrames, post * 0.9);
-    frameAt(ang, R - carH - 0.25, post * 0.8);            // door head at the deck
-    for (const a of [-e, e]) for (const zc of [-L.carZ, L.carZ]) for (const z of [-1.05, 1.05]) beam(ang, [R, a, zc + z], [R - carH - 0.25, a, zc + z], 0.12);   // door jambs
+  for (let k = 0; k < 2 * L.spokeN; k++) {
+    const ang = ((k >> 1) * TAU) / L.spokeN, zc = (k & 1 ? 1 : -1) * L.carZ;
+    for (const a of [-e, e]) for (const z of [-e, e]) beam(ang, [R, a, zc + z], [hubR - 0.2, a, zc + z], post);
+    for (let i = 0; i <= nFrames; i++) frameAt(ang, rc - ((rc - hubR) * i) / nFrames, post * 0.9, zc);
+    frameAt(ang, R - carH - 0.25, post * 0.8, zc);         // door head at the deck
+    for (const a of [-e, e]) for (const z of [-1.05, 1.05]) beam(ang, [R, a, zc + z], [R - carH - 0.25, a, zc + z], 0.12);   // door jambs
     // the shaft's glass: four faces from the deck to the hub
     const g = new THREE.BufferGeometry();
     const P = [], N = [];
     const c = Math.cos(ang), s = Math.sin(ang);
     const W = (q) => [c * q[0] - s * q[1], s * q[0] + c * q[1], q[2]];
-    const quad = (a, b, cc, d, n) => { for (const q of [a, b, cc, a, cc, d]) { P.push(...W(q)); N.push(...W(n)); } };
-    const ee = S - 0.05, zz = SZ - 0.05;
+    const quad = (a, b, cc, d, n) => { for (const q of [a, b, cc, a, cc, d]) { const w = W(q); w[2] += zc; P.push(...w); N.push(...W(n)); } };
+    const ee = S - 0.05, zz = S - 0.05;
     quad([R, -ee, -zz], [hubR, -ee, -zz], [hubR, ee, -zz], [R, ee, -zz], [0, 0, -1]);
     quad([R, -ee, zz], [hubR, -ee, zz], [hubR, ee, zz], [R, ee, zz], [0, 0, 1]);
     quad([R, -ee, -zz], [hubR, -ee, -zz], [hubR, -ee, zz], [R, -ee, zz], [0, -1, 0]);
@@ -533,12 +532,12 @@ function spokeLines(L, shared) {
   const P = [];
   for (let k = 0; k < L.spokeN; k++) {
     const a = (k * TAU) / L.spokeN, c = Math.cos(a), s = Math.sin(a);
-    P.push(L.R * c, L.R * s, 0, L.hubR * c, L.hubR * s, 0);
+    for (const z of [-L.carZ, L.carZ]) P.push(L.R * c, L.R * s, z, L.hubR * c, L.hubR * s, z);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   return new THREE.LineSegments(g, new THREE.ShaderMaterial({
-    uniforms: { uSunDir: shared.uSunDir, uSunCol: shared.uSunCol, uPxAngle: shared.uPxAngle, uWidth: { value: 2 * L.shaftHalf } },   // the shaft as seen face-on to the axis
+    uniforms: { uSunDir: shared.uSunDir, uSunCol: shared.uSunCol, uPxAngle: shared.uPxAngle, uWidth: { value: 2 * L.shaftHalf } },
     vertexShader: /* glsl */ `
       varying vec3 vPos;
       void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vPos = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
@@ -636,30 +635,38 @@ function buildingGeometry(L) {
   const sp = TAU / L.spokeN;
   for (let k = 0; k < L.spokeN; k++) {
     for (const b of L.buildings) {
+      // the building's bent frame: x arc length along the floor from its centre, u up from the floor, z across
       const ac = k * sp + b.s / L.R;
-      const r = [Math.cos(ac), Math.sin(ac), 0], t = [-r[1], r[0], 0], up = [-r[0], -r[1], 0];
-      const pt = (x, u, zz) => [(L.R - u) * r[0] + x * t[0], (L.R - u) * r[1] + x * t[1], b.z + zz];
+      const ang = (x) => ac + x / L.R;
+      const pt = (x, u, zz) => { const a = ang(x); return [(L.R - u) * Math.cos(a), (L.R - u) * Math.sin(a), b.z + zz]; };
+      const tAt = (x) => { const a = ang(x); return [-Math.sin(a), Math.cos(a), 0]; };
+      const upAt = (x) => { const a = ang(x); return [-Math.cos(a), -Math.sin(a), 0]; };
       const seed = (b.seed + k * 0.618034) % 1;
-      const face = (n, rt, w, corners, roof) => {
+      // a quad: corners [x, u, zz], a normal per corner, and the facade coordinate (metres along) per corner
+      const quad = (corners, normals, along, roof) => {
         const o = P.length / 3;
-        for (const [x, u, zz] of corners) {
-          const p = pt(x, u, zz);
-          P.push(...p); N.push(...n);
-          const along = roof ? x : dotv([x * t[0], x * t[1], zz], rt) + w / 2;
-          UV.push(along, roof ? zz : u);
+        corners.forEach(([x, u, zz], i) => {
+          P.push(...pt(x, u, zz)); N.push(...normals[i]);
+          UV.push(along[i], roof ? zz : u);
           C.push(b.type + (roof ? 10 : 0), seed, b.h);
-        }
+        });
         I.push(o, o + 1, o + 2, o, o + 2, o + 3);
       };
       const { hs, hz, h, sink } = b;
       const lo = -sink;
-      const cr = (n) => crossv(up, n);
-      // +t face (outward t), −t, +z, −z, roof; corners wound counter-clockwise seen from outside
-      face(t, cr(t), 2 * hz, [[hs, lo, hz], [hs, lo, -hz], [hs, h, -hz], [hs, h, hz]]);
-      face(t.map((q) => -q), cr(t.map((q) => -q)), 2 * hz, [[-hs, lo, -hz], [-hs, lo, hz], [-hs, h, hz], [-hs, h, -hz]]);
-      face([0, 0, 1], cr([0, 0, 1]), 2 * hs, [[-hs, lo, hz], [hs, lo, hz], [hs, h, hz], [-hs, h, hz]]);
-      face([0, 0, -1], cr([0, 0, -1]), 2 * hs, [[hs, lo, -hz], [-hs, lo, -hz], [-hs, h, -hz], [hs, h, -hz]]);
-      face(up, [1, 0, 0], 0, [[-hs, h, -hz], [-hs, h, hz], [hs, h, hz], [hs, h, -hz]], true);
+      // the ends are flat (radial planes); the long sides and the roof follow the curve in ~3 m strips
+      const tp = tAt(hs), tm = tAt(-hs).map((q) => -q);
+      quad([[hs, lo, hz], [hs, lo, -hz], [hs, h, -hz], [hs, h, hz]], [tp, tp, tp, tp], [0, 2 * hz, 2 * hz, 0]);
+      quad([[-hs, lo, -hz], [-hs, lo, hz], [-hs, h, hz], [-hs, h, -hz]], [tm, tm, tm, tm], [0, 2 * hz, 2 * hz, 0]);
+      const n = Math.max(1, Math.ceil((2 * hs) / 3));
+      const zp = [0, 0, 1], zm = [0, 0, -1];
+      for (let i = 0; i < n; i++) {
+        const x0 = -hs + (2 * hs * i) / n, x1 = -hs + (2 * hs * (i + 1)) / n;
+        quad([[x0, lo, hz], [x1, lo, hz], [x1, h, hz], [x0, h, hz]], [zp, zp, zp, zp], [x0 + hs, x1 + hs, x1 + hs, x0 + hs]);
+        quad([[x1, lo, -hz], [x0, lo, -hz], [x0, h, -hz], [x1, h, -hz]], [zm, zm, zm, zm], [hs - x1, hs - x0, hs - x0, hs - x1]);
+        const u0 = upAt(x0), u1 = upAt(x1);
+        quad([[x0, h, -hz], [x0, h, hz], [x1, h, hz], [x1, h, -hz]], [u0, u0, u1, u1], [x0, x0, x1, x1], true);
+      }
     }
   }
   const g = new THREE.BufferGeometry();
