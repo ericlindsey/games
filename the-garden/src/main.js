@@ -9,6 +9,7 @@ import { makeBackdrop } from './world/backdrop.js';
 import { makeGround } from './world/ground.js';
 import { makeRuins } from './world/ruins.js';
 import { makeWater } from './world/water.js';
+import { Grass } from './world/grass.js';
 import { wildPlants, farTrees, overgrowth, SURVIVORS } from './world/wild.js';
 import { streamAt } from './world/terrain.js';
 import { POOL, START, inGarden, inPool } from './world/layout.js';
@@ -95,6 +96,7 @@ export async function start(canvas, opts = {}) {
   const trunks = wild.trees.map((t) => ({ x: t.x, z: t.z, r: (TRUNK[t.id] ?? 0.4) * (t.scale ?? 1) }));
   const collider = new Collider(ruins.solids, trunks);
   const player = new Player(scene, collider, ruins.surfaces);
+  const grass = new Grass(scene, q, ruins.surfaces, (x, z) => collider.blocked(x, z, 0.05, 0));
   const sp0 = state.pos ?? START;
   player.place(sp0.x, sp0.z, sp0.yaw);
   const rig = new CameraRig(camera);
@@ -195,7 +197,7 @@ export async function start(canvas, opts = {}) {
     for (const c of candidates(p.x, p.z, PLAYER.reach)) {
       if (!actionsOf(c).length) continue;
       const dx = c.x - p.x, dz = c.z - p.z, l = Math.hypot(dx, dz) || 1;
-      const s = c.d + (1 - (dx * fx + dz * fz) / l) * 0.5 + (c.kind === 'tree' ? 0.8 : 0) + (c.kind === 'pool' ? 0.5 : 0);
+      const s = c.d + (1 - (dx * fx + dz * fz) / l) * 0.5 + (c.kind === 'tree' ? 0.8 : 0) + (c.kind === 'pool' ? -0.3 : 0);
       if (s < bs) { bs = s; best = c; }
     }
     return best;
@@ -405,9 +407,10 @@ export async function start(canvas, opts = {}) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); });
 
   // ---- first view: the title over the garden
-  const view = (x, y, z, tx, ty, tz) => { rig.held = { from: [x, y, z], at: [tx, ty, tz] }; for (const l of layers) l.update(x, z, Infinity); };
+  const view = (x, y, z, tx, ty, tz) => { rig.held = { from: [x, y, z], at: [tx, ty, tz] }; for (const l of layers) l.update(x, z, Infinity); grass.update(x, z, true); };
   rig.held = { from: [19, 4.2, 9], at: [-2, 0.4, -1] };
   for (const l of layers) l.update(player.pos.x, player.pos.z, Infinity);
+  grass.update(19, 9, true);
   lap('ready');
   await status('');
   const titleEl = document.getElementById('title'), hudEl = document.getElementById('hud'), begin = document.getElementById('begin');
@@ -441,6 +444,7 @@ export async function start(canvas, opts = {}) {
     const cp = camera.position;
     for (const l of layers) l.update(cp.x, cp.z, l === garden ? 6 : 3);
     sky.follow(player.pos);
+    if (rig.held) grass.update(rig.held.from[0], rig.held.from[2]); else grass.update(player.pos.x, player.pos.z);
     plantUniforms.uTime.value = t;
     plantUniforms.uGust.value = Math.max(0, Math.sin(t * 0.13) * Math.sin(t * 0.31 + 1)) * 0.8;
     sky.uniforms.uTime.value = t;
@@ -486,7 +490,7 @@ export async function start(canvas, opts = {}) {
     state: () => state,
     /** Hold the camera at a point looking at another (no arguments gives it back). */
     look: (x, y, z, tx, ty, tz) => (x == null ? (rig.held = null) : view(x, y, z, tx, ty, tz)),
-    teleport: (x, z, yaw = player.yaw) => { player.place(x, z, yaw); rig.yaw = yaw + Math.PI; for (const l of layers) l.update(x, z, Infinity); },
+    teleport: (x, z, yaw = player.yaw) => { player.place(x, z, yaw); rig.yaw = yaw + Math.PI; for (const l of layers) l.update(x, z, Infinity); grass.update(x, z, true); },
     target: () => { const c = target(); return c && { kind: c.kind, id: c.it?.id, acts: actionsOf(c).map((a) => a.label) }; },
     act: (which = 0) => { const c = target(); if (c) act(c, which); return !!c; },
     hand: (n) => { inHand = n; refreshBasket(); },

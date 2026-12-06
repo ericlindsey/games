@@ -65,7 +65,7 @@ export function marbleTextures(S = 512) {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const w = n1(x, y) * 3 + n2(x, y) * 1.2;
     const vein = Math.pow(Math.abs(Math.sin((x / S * 3 + y / S * 1 + w) * Math.PI)), 18);
-    h[y * S + x] = 0.85 - vein * 0.5 + n3(x, y) * 0.1;
+    h[y * S + x] = 0.85 - vein * 0.2 + n3(x, y) * 0.12 + n2(x, y) * 0.08;
   }
   return fromHeight(S, h, (x, y, v) => {
     const k = 0.84 + v * 0.18;

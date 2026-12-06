@@ -96,19 +96,20 @@ export class Hud {
     const order = ['flower', 'herb', 'fern', 'shrub', 'tree'];
     const ids = Object.keys(SPECIES).filter((id) => SPECIES[id].kind !== 'weed' || state.herbal[id]);
     ids.sort((a, b) => order.indexOf(SPECIES[a].kind) - order.indexOf(SPECIES[b].kind) || SPECIES[a].name.localeCompare(SPECIES[b].name));
-    let known = 0, total = 0;
+    let known = 0, total = 0, gifts = 0, unfound = 0;
     for (const id of ids) {
       const sp = SPECIES[id], h = state.herbal[id];
       if (sp.kind === 'weed') continue;
       total++;
-      if (!h) { rows.push(`<div class="hb unknown"><span class="sw"></span><b>${sp.gift ? 'A gift yet to come' : 'Not yet found'}</b></div>`); continue; }
+      if (!h) { if (sp.gift) gifts++; else unfound++; continue; }
       known++;
       const marks = [h.gathered && 'gathered', h.planted && 'planted', h.flowered && (sp.kind === 'tree' || sp.kind === 'fern' ? 'grown' : 'flowered')].filter(Boolean).join(' · ');
       const mine = plantsNow.filter((p) => p.id === id);
       const grow = mine.length ? ` — ${mine.length} in the garden, ${stageName(Math.max(...mine.map((p) => p.g)))}` : '';
       rows.push(`<div class="hb"><span class="sw" style="background:${swatch(id)}"></span><b>${esc(sp.name)}</b> <i>${esc(marks)}${esc(grow)}</i><p>${esc(sp.note ?? '')}</p></div>`);
     }
-    $('herbal-body').innerHTML = `<p class="count">${known} of ${total} known</p>` + rows.join('');
+    const rest = [unfound && `${unfound} more to find in the country round about`, gifts && `${gifts} that do not grow here, which may yet come as gifts`].filter(Boolean).join('; ');
+    $('herbal-body').innerHTML = `<p class="count">${known} of ${total} known</p>` + rows.join('') + (rest ? `<p class="count" style="margin-top:12px">${rest}.</p>` : '');
     this.open('herbal');
   }
 }

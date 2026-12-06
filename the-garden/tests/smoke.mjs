@@ -97,7 +97,7 @@ const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 300000
   check(g === 1, 'it grows to full: ' + g);
 
   // clear the pool and receive the water lily (and the first gift by worth)
-  await page.evaluate(() => { const st = garden.state(); st.pool = garden.G.POOL_PULLS - 1; garden.teleport(0, 4, Math.PI); });
+  await page.evaluate(() => { const st = garden.state(); st.pool = garden.G.POOL_PULLS - 1; garden.teleport(0.4, 3.3, Math.PI); });
   const t3 = await page.evaluate(() => garden.target());
   check(t3 && t3.kind === 'pool', 'the pool in reach: ' + JSON.stringify(t3));
   await page.evaluate(() => garden.act(0));
