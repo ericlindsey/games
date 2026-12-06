@@ -224,7 +224,7 @@ export const SPECIES = {
   cypress: {
     name: 'Cypress', kind: 'tree', form: 'conifer', home: ['wood', 'glade'], grow: 3500, size: [22, 3.4], take: ['seed'],
     note: 'A tall dark flame of a tree, narrow and pointed, planted in rows by those who made the old gardens. Its wood does not rot.',
-    p: { type: 'cypress', height: 22, spread: 3.4, trunkR: 0.4, leaf: 0x263e26 },
+    p: { type: 'cypress', height: 22, spread: 3.4, trunkR: 0.4, leaf: 0x3a5632 },
   },
   larch: {
     name: 'Larch', kind: 'tree', form: 'conifer', home: ['wood', 'brake'], grow: 3500, size: [24, 8], take: ['seed'],

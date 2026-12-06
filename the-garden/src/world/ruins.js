@@ -80,6 +80,7 @@ function place(x, y, z, ry = 0, rx = 0, rz = 0, s = 1) {
 }
 
 const MARBLE = [0.66, 0.63, 0.56], STONE = [0.62, 0.58, 0.5];
+const PAVING = [0.56, 0.535, 0.47]; // walked on and rained on for years: duller than the coping
 const tone = (c, r, v = 0.12) => { const k = 1 - v + r() * v * 2; return [c[0] * k, c[1] * k * (0.98 + r() * 0.04), c[2] * k * (0.96 + r() * 0.06)]; };
 
 /** A turned profile (baluster, urn, column) for LatheGeometry: [[r, y], ...]. */
@@ -178,8 +179,8 @@ export function makeRuins(scene) {
         if (gone) continue;
         const tilt = r() < 0.25 ? (r() - 0.5) * 0.08 : (r() - 0.5) * 0.015;
         const y = 0.02 + r() * 0.025 + (r() < 0.15 ? r() * 0.05 : 0);
-        const c = tone(MARBLE, r, 0.1);
-        const opts = { moss: 0.15 + edge * 0.3, mossTop: 0.05 + (n - 0.4) * 0.3, foot: 0.4 };
+        const c = tone(PAVING, r, 0.1);
+        const opts = { moss: 0.15 + edge * 0.3, mossTop: 0.12 + (n - 0.4) * 0.35, foot: 0.4 };
         if (r() < 0.18) { // cracked across
           const k = 0.3 + r() * 0.4;
           marble.add(roughBox(w * k - 0.03, 0.1, sd - 0.03, r, 0.015), place(x0 + w * k / 2, y, cz, (r() - 0.5) * 0.04, tilt, tilt), c, opts);

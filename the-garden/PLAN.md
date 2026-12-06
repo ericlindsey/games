@@ -44,7 +44,12 @@ Built:
 - The wild: about 160 trees, 1200 shrubs, 4200 herbs, placed by habitat in
   drifts, plus 3200 far trees beyond the edge; impostor cards for trees and
   shrubs beyond their near distance.
-- Terrain, streams, the hollow pool, sky, fog, the painted backdrop, ground.
+- Terrain, streams, the hollow pool, sky, fog, the painted backdrop, ground
+  (far land fades to the vale's green haze, not the sky's, so the low country
+  west of the terrace does not read as a pale sea).
+- Grass: instanced clumps round her, by habitat, swaying in the wind.
+- Sound, synthesised: wind and leaves with the gusts, water near the streams
+  and the spout, birds singing in phrases.
 - The ruins: pool and coping, paving with gaps, walls, balustrade, steps, gate
   posts, columns, urns, the runnel. Water with duckweed that clears.
 - Éowyn (built in code, walks, kneels, pulls, reaches), third-person camera,
@@ -58,22 +63,26 @@ Built:
 Known rough:
 - Triangle counts are high for phones (shrubs are 5-28k triangles each at full
   growth); `low` quality cuts distances, not detail. Measure on a real phone.
-- Bark colours lean orange on pines and red on cypress boughs; firs and larches
-  read thin from afar. Cypress cards are too large.
-- No grass blades yet; the ground relies on herbs and its colour.
-- No sound yet.
+- The larch still reads a little like rows of feathers; the fir like a fern.
+- The vale in the backdrop is flat bands; the river is a thin line in it.
 - Thyme, stonecrop and hyacinth are rare in the wild placement.
 - Planted rotation and seed variants use simple hashes; fine for now.
+
+Fixed in polish (worth knowing):
+- Impostor frames are placed with the render target's own viewport and
+  scissor. Setting them on the renderer failed twice over: the shadow pass
+  re-binds the target (resetting the viewport, so every shot filled the whole
+  atlas) and the renderer scales them by pixel ratio.
+- Trunks looked black in the gallery only because it is lit from behind; bark
+  is lifted (2.2) and trunk occlusion is lighter.
 
 ## Next
 
 1. Play-test feedback from the owner: pacing (growth times, gift thresholds,
    basket sizes), whether actions read clearly, touch controls.
-2. Grass blades near her, tinted by habitat; wind in them.
-3. Sound: birds by habitat, wind in the trees, the runnel and the fall.
-4. Performance: lower-detail plant builds for `low`, a frame-time governor.
-5. Plant polish: bark tints, cypress, fir and larch fullness; more flower detail.
-6. Small pleasures: butterflies and bees at flowers, watering in dry spells,
+2. Performance: lower-detail plant builds for `low`, a frame-time governor.
+3. Plant polish: larch and fir form; more flower detail.
+4. Small pleasures: butterflies and bees at flowers, watering in dry spells,
    seasons (blossom in spring, berries in autumn), visitors (Faramir now and then).
 
 ## Open questions

@@ -628,7 +628,7 @@ function broadTree(b, sp, g) {
   const cy = H * (olive ? 0.6 : 0.62);
   b.ao = (x, y, z, part) => {
     const d = Math.hypot(x / (W * 0.5), (y - cy) / (H * 0.4), z / (W * 0.5));
-    if (part === 'wood') return 0.65 + 0.35 * Math.min(1, d);
+    if (part === 'wood') return 0.78 + 0.22 * Math.min(1, d);
     return 0.4 + 0.6 * Math.min(1, Math.pow(d, 1.6)) * (0.78 + 0.22 * Math.min(1, y / H));
   };
   b.crown = { c: [0, cy - H * 0.1, 0], k: 0.6, sy: 1.3 };
@@ -677,7 +677,7 @@ function conifer(b, sp, g) {
     const rr = Math.hypot(x, z);
     const reach = type === 'cypress' ? W * 0.5 : type === 'pine' ? W * 0.5 : type === 'cedar' ? W * 0.5 * (1 - y / H * 0.6) : W * 0.5 * Math.max(0.15, 1 - y / H);
     const f = Math.min(1, Math.pow(rr / Math.max(0.3, reach), 1.2));
-    if (part === 'wood') return 0.6 + 0.4 * f;
+    if (part === 'wood') return 0.75 + 0.25 * f;
     return 0.42 + 0.58 * f * (0.75 + 0.25 * y / H);
   };
   // the trunk, all the way up (pine and cedar: fork part way)
@@ -709,28 +709,29 @@ function conifer(b, sp, g) {
   const spray = (at, d, L, Wd, out, c, cell, curl = 0.25) => b.card(at, d, horiz(d), L, Wd, { cell, out, color: scalec(c, 0.75), tip: c, flex: flexAt(at[1]) + 0.04, flutter: 0.03, curl, jitter: 0.1 });
 
   if (type === 'fir' || type === 'larch') {
-    const clear = H * (g < 0.999 ? 0.03 : (type === 'larch' ? 0.28 : 0.2)), step = (type === 'larch' ? 0.95 : 0.7) * Math.max(0.4, sc);
+    const clear = H * (g < 0.999 ? 0.03 : (type === 'larch' ? 0.28 : 0.2)), step = (type === 'larch' ? 0.75 : 0.7) * Math.max(0.4, sc);
     if (type === 'fir') b.core([0, clear + (H - clear) * 0.36, 0], W * 0.3, (H - clear) * 0.42, W * 0.3, scalec(col, 0.5));
     let whorl = 0;
     for (let y = clear; y < H * 0.96; y += step * b.r(0.8, 1.2), whorl++) {
       const t = (y - clear) / (H - clear), reach = W * 0.5 * Math.pow(1 - t, 0.9) * (0.9 + 0.2 * Math.sin(t * 3.14)) + 0.3 * sc;
-      const nb = type === 'larch' ? 5 : 6, at = atY(y);
+      const nb = type === 'larch' ? 6 : 6, at = atY(y);
       for (let i = 0; i < nb; i++) {
         const az = whorl * 0.9 + i / nb * Math.PI * 2 + b.j(0.3);
         const pitch = type === 'larch' ? 0.05 - 0.15 * (1 - t) : 0.12 - 0.3 * (1 - t);
         const len = reach * b.r(0.8, 1.15);
         const pts = bough(at.p, v3.norm([Math.cos(az), pitch, Math.sin(az)]), len, Math.max(0.01, r0 * 0.2 * Math.pow(1 - t, 0.6)), type === 'larch' ? 0.35 : 0.25, 0.35);
-        const n = Math.max(2, Math.round(len * (type === 'larch' ? 2.2 : 2.4) * b.q));
+        const n = Math.max(2, Math.round(len * (type === 'larch' ? 3.0 : 2.4) * b.q));
         for (let j = 0; j < n; j++) {
           const f = 0.15 + 0.85 * (j + 0.5) / n, q = pathAt(pts, f), sd = horiz(q.d), side = j % 2 ? 1 : -1;
           if (type === 'fir') { // flat sprays fanning off the bough, overlapping
             const L = Math.min(2.2, 0.8 + len * 0.35) * cardK * (1.05 - f * 0.35);
             const dd = v3.norm([q.d[0] * 0.7 + sd[0] * side * 0.7, -0.08, q.d[2] * 0.7 + sd[2] * side * 0.7]);
             spray(v3.add(q.p, [0, 0.05, 0]), dd, L, L * 0.85, UP, mixc(col, lite, b.rand() * 0.25 + f * 0.3), 'fir', 0.3);
-          } else { // larch: bright twigs hanging from the bough
-            const L = Math.min(1.8, 0.7 + len * 0.25) * cardK;
-            spray(v3.add(q.p, v3.mul(sd, side * 0.25)), [b.j(0.25), -1, b.j(0.25)], L, L * 0.6, v3.norm([q.d[0], 0.4, q.d[2]]), mixc(col, lite, b.rand() * 0.4), 'larch', -0.2);
-            if (j % 2 === 0) spray(q.p, v3.norm([q.d[0], 0.1, q.d[2]]), L * 0.9, L * 0.7, UP, mixc(col, lite, 0.3), 'larch', 0.2);
+          } else { // larch: soft drooping branchlets fanning out and down along the bough
+            const L = Math.min(1.5, 0.6 + len * 0.22) * cardK * (1.1 - f * 0.3);
+            const dd = v3.norm([q.d[0] * 0.6 + sd[0] * side * 0.75, -0.45 - f * 0.25, q.d[2] * 0.6 + sd[2] * side * 0.75]);
+            spray(v3.add(q.p, [0, 0.04, 0]), dd, L, L * 0.8, v3.norm([dd[0] * -0.3, 1, dd[2] * -0.3]), mixc(col, lite, b.rand() * 0.35 + f * 0.2), 'larch', -0.25);
+            if (j % 3 === 1) spray(q.p, v3.norm([q.d[0], -0.1, q.d[2]]), L * 0.8, L * 0.75, UP, mixc(col, lite, 0.25), 'larch', -0.15);
           }
         }
         const e = pathAt(pts, 0.999);
@@ -758,9 +759,9 @@ function conifer(b, sp, g) {
       spray(v3.sub(p, v3.mul(d, L * 0.45)), d, L, L * 0.75, out, mixc(col, lite, b.rand() * 0.35 + t * 0.15), 'cypress', 0.15);
     }
   } else if (type === 'cedar') { // great level tiers of flat foliage pads on long limbs
-    const tiers = Math.max(3, Math.round(7 * Math.min(1, sc * 1.5))), base = H * 0.2;
+    const tiers = Math.max(3, Math.round(9 * Math.min(1, sc * 1.5))), base = H * 0.16;
     for (let k = 0; k < tiers; k++) {
-      const t = k / tiers, y = base + t * (H * 0.9 - base), reach = W * 0.5 * (1 - t * 0.65) * (k === 0 ? 0.95 : 1) + 0.6;
+      const t = k / tiers, y = base + t * (H * 0.93 - base), reach = W * 0.5 * (1 - t * 0.6) * (k === 0 ? 0.95 : 1) + 0.6;
       const at = atY(Math.min(y, H * trunkTop * 0.99));
       const nl = k < 3 ? 4 : 3;
       for (let i = 0; i < nl; i++) {
@@ -775,29 +776,29 @@ function conifer(b, sp, g) {
         }
         for (const lb of limbs) {
           const ll = lb.reduce((s2, q, m) => m ? s2 + v3.len(v3.sub(q.p, lb[m - 1].p)) : 0, 0);
-          const pads = Math.max(2, Math.round(ll * 1.6 * b.q));
+          const pads = Math.max(2, Math.round(ll * 2.6 * b.q));
           for (let j = 0; j < pads; j++) {
             const f = 0.25 + 0.75 * (j + b.rand()) / pads, q = pathAt(lb, f), sd = horiz(q.d);
-            const p = v3.add(q.p, v3.add(v3.mul(sd, b.j(0.9)), [0, 0.25 + b.r(0, 0.35), 0]));
-            const L = b.r(2.2, 3.2) * cardK, dd = v3.norm([q.d[0] + b.j(0.8), 0.04, q.d[2] + b.j(0.8)]);
+            const p = v3.add(q.p, v3.add(v3.mul(sd, b.j(1.1)), [0, 0.15 + b.r(0, 0.9) * cardK, 0]));
+            const L = b.r(2.0, 3.0) * cardK, dd = v3.norm([q.d[0] + b.j(0.8), b.j(0.18), q.d[2] + b.j(0.8)]);
             spray(v3.sub(p, v3.mul(dd, L * 0.5)), dd, L, L * 0.85, UP, mixc(col, lite, b.rand() * 0.25 + 0.05 + t * 0.15), 'cedar', 0.1);
           }
         }
         const mq = pathAt(pts, 0.6);
-        b.core([mq.p[0], mq.p[1] + 0.1, mq.p[2]], len * 0.38, 0.45 * cardK, len * 0.38, scalec(col, 0.45));
+        b.core([mq.p[0], mq.p[1] + 0.35 * cardK, mq.p[2]], len * 0.4, 0.75 * cardK, len * 0.4, scalec(col, 0.45));
       }
     }
   } else if (type === 'pine') { // a parasol: the trunk forks into rising limbs under a flat crown of needle tufts
     const fork = tpts[tpts.length - 1].p, nl = g < 0.999 ? 3 : 5;
     const crownY = H * 0.86;
     for (let i = 0; i < nl; i++) {
-      const az = i / nl * Math.PI * 2 + b.j(0.4), out = W * 0.22 * b.r(0.8, 1.1);
+      const az = i / nl * Math.PI * 2 + b.j(0.4), out = W * 0.3 * b.r(0.8, 1.1);
       const tip = [fork[0] + Math.cos(az) * out, crownY - b.r(0, 0.8), fork[2] + Math.sin(az) * out];
       const d = v3.norm(v3.sub(tip, fork)), len = v3.len(v3.sub(tip, fork));
       const limb = bough(fork, d, len, r0 * 0.45, 0, 0.1);
       for (let j = 0; j < 5; j++) { // branches spreading level under the canopy
         const a2 = az + (j - 2) * 0.6, d2 = v3.norm([Math.cos(a2), 0.18, Math.sin(a2)]);
-        const br = bough(pathAt(limb, 0.75 + j * 0.05).p, d2, W * 0.26 * b.r(0.7, 1.1), r0 * 0.12, 0, 0.15);
+        const br = bough(pathAt(limb, 0.75 + j * 0.05).p, d2, W * 0.3 * b.r(0.7, 1.1), r0 * 0.12, 0, 0.15);
         const n = Math.round(6 * b.q);
         for (let m = 0; m < n; m++) {
           const q = pathAt(br, 0.25 + 0.75 * m / n), L = b.r(1.6, 2.4) * cardK;
