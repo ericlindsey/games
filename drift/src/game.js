@@ -353,7 +353,9 @@ export class Game {
     const P = this.player, p = this.params;
     forwardOf(P, _f);
     let best = null, bestScore = Infinity;
-    const cands = this.level ? [...this.drones, ...this.level.targets.filter((t) => t.alive)] : this.drones;
+    // sleeping guards are docked to their targets and don't show on the scope, so they can't be picked
+    const awake = this.drones.filter((d) => d.active);
+    const cands = this.level ? [...awake, ...this.level.targets.filter((t) => t.alive)] : awake;
     for (const d of cands) {
       _v.copy(d.pos).sub(P.pos);
       const dist = _v.length();

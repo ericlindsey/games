@@ -9,7 +9,8 @@ with the same model, so the fight changes with it.
 
 Play is in **sectors**. You start just inside a gate. Each sector has
 stationary targets (buoys, relays, depots) guarded by dormant drones that wake
-when you come within 1000 m or disturb their target, a few hunter drones from
+when you come within 1000 m or disturb their target (asleep, they are "docked":
+no HUD marker and not targetable), a few hunter drones from
 sector 2 on, and green healing rings that recharge your shields when you fly
 through them (then recharge themselves over 20 s). Destroy every target and
 drone, then fly back out through the gate to jump to the next sector. Die and

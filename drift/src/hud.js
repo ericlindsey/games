@@ -311,13 +311,14 @@ export class Hud {
     g.font = `${small ? 11 : 12}px system-ui, sans-serif`;
     g.textAlign = 'center';
     for (const d of game.drones) {
+      if (!d.active) continue;      // a sleeping guard is docked to its target: off the scope until it wakes
       const isT = d === game.target;
       this.project(d.pos, scr);
       const dist = d.pos.distanceTo(P.pos);
       if (this.onScreen(scr, 4)) {
         const r = Math.max(28 * this.near(dist), Math.min(80, (5 * focal) / Math.max(-scr.cz, 1)));
-        // yellow; the current target red once it's within bolt range; sleeping guards faint
-        const c = isT && game.inRange ? RED : d.active || isT ? YELLOW : 'rgba(255,215,96,0.45)';
+        // yellow; the current target red once it's within bolt range
+        const c = isT && game.inRange ? RED : YELLOW;
         g.strokeStyle = c;
         g.lineWidth = isT ? 2 : 1.4;
         const k = r * 0.45;
@@ -337,8 +338,7 @@ export class Hud {
           }
         }
       } else {
-        // the way to turn; sleeping guards (the faint boxes) get a faint arrow
-        this.edgeArrow(scr, isT ? (game.inRange ? RED : YELLOW) : d.active ? 'rgba(255,215,96,0.8)' : 'rgba(255,215,96,0.4)', this.arrow(dist));
+        this.edgeArrow(scr, isT ? (game.inRange ? RED : YELLOW) : 'rgba(255,215,96,0.8)', this.arrow(dist));   // the way to turn
       }
     }
     // lead marker
