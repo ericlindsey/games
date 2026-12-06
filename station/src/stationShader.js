@@ -48,10 +48,10 @@ uniform float uR, uH, uHW;
 uniform float uCeilN, uCeilFill, uCeilHalfZ;
 uniform float uSideN, uSideFill, uSideLo, uSideHi;
 uniform float uSpokeN, uSpokeR, uHubR, uHubHalfL;
-uniform float uShaftHalf, uShaftHalfZ, uZoneAng, uZoneHalf, uStreetHW;
+uniform float uShaftHalf, uCarZ, uZoneAng, uZoneHalf, uStreetHW;
 #define MAXB 16
 uniform vec4 uBldA[MAXB];   // per building of a town: arc offset from the spoke (at the floor), z, half length, half depth
-uniform vec4 uBldB[MAXB];   // height, type, seed, how far its base sinks at the ends
+uniform vec4 uBldB[MAXB];   // height, type, seed, how far its base sinks below the floor
 uniform float uBldN;
 uniform float uRibN, uRibD;
 uniform float uTreeN, uTreeRows, uCrownH;
@@ -111,12 +111,12 @@ bool inZoneA(float a) {
   float k;
   return abs(spokeOff(a, k)) < uZoneAng;
 }
-// Inside a lift shaft's rectangle (straight, along its spoke; two cars side by side in z), widened by m.
+// Inside one of a spoke's two square lift shafts (straight, along the spoke, at z = ±uCarZ), widened by m.
 bool inShaft(vec3 q, float m) {
   if (uSpokeN < 0.5) return false;
   float k;
   float da = spokeOff(angOf(q.xy), k);
-  return abs(length(q.xy) * sin(da)) < uShaftHalf + m && abs(q.z) < uShaftHalfZ + m;
+  return abs(length(q.xy) * sin(da)) < uShaftHalf + m && abs(abs(q.z) - uCarZ) < uShaftHalf + m;
 }
 
 // ---------------------------------------------------------------- windows ----
@@ -215,31 +215,44 @@ int wrapTree(float k) { return int(mod(k, uTreeN)); }
 
 // ------------------------------------------------------------- buildings ----
 
-// A building of town k in its box frame: x along the ring, y up from the
-// floor (toward the axis at its centre), z across; the same for a direction.
+// Building i of town k: the radial (rc2) and spinward (tc) directions at its centre.
 void bldFrame(int i, float k, out vec2 rc2, out vec2 tc) {
   float ac = k * TAU / uSpokeN + uBldA[i].x / uR;
   rc2 = vec2(cos(ac), sin(ac));
   tc = vec2(-rc2.y, rc2.x);
 }
+// Clip [tin, tout] to where a + t b >= 0.
+void clipHalf(float a, float b, inout float tin, inout float tout) {
+  if (abs(b) < 1e-9) { if (a < 0.0) tout = -1.0; return; }
+  float t = -a / b;
+  if (b > 0.0) tin = max(tin, t); else tout = min(tout, t);
+}
 // Does the ray p + tL (t > 0) pass through a building of the nearest town?
+// Buildings are bent to the ring: each is the set of points between two radial
+// planes, two z planes, and outside the cylinder of its roof (r >= R − h).
 bool hitTown(vec3 p, vec3 L) {
   if (uBldN < 0.5) return false;
   float k;
   if (abs(spokeOff(angOf(p.xy), k)) > uZoneAng * 1.5) return false;
+  // where the ray leaves through the floor (beyond that the floor shell blocks it anyway)
+  float a2 = dot(L.xy, L.xy), b2 = dot(p.xy, L.xy), c2 = dot(p.xy, p.xy) - uR * uR;
+  float tR = a2 > 1e-12 ? (-b2 + sqrt(max(b2 * b2 - a2 * c2, 0.0))) / a2 : 1e6;
   for (int i = 0; i < MAXB; i++) {
     if (float(i) >= uBldN) break;
-    vec2 rc2, tc;
-    bldFrame(i, k, rc2, tc);
     vec4 A = uBldA[i], B = uBldB[i];
-    vec3 o = vec3(dot(p.xy, tc), uR - dot(p.xy, rc2), p.z - A.y);
-    vec3 d = vec3(dot(L.xy, tc), -dot(L.xy, rc2), L.z);
-    d = sign(d) * max(abs(d), vec3(1e-6)) + vec3(equal(d, vec3(0.0))) * 1e-6;
-    vec3 inv = 1.0 / d;
-    vec3 t0 = (vec3(-A.z, -B.w, -A.w) - o) * inv, t1 = (vec3(A.z, B.x, A.w) - o) * inv;
-    vec3 tn = min(t0, t1), tf = max(t0, t1);
-    float tin = max(max(tn.x, tn.y), tn.z), tout = min(min(tf.x, tf.y), tf.z);
-    if (tout > max(tin, EPS)) return true;
+    float ac = k * TAU / uSpokeN + A.x / uR, da = A.z / uR;
+    vec2 d0 = vec2(cos(ac - da), sin(ac - da)), d1 = vec2(cos(ac + da), sin(ac + da));
+    float tin = EPS, tout = tR;
+    float oz = p.z - A.y;
+    clipHalf(oz + A.w, L.z, tin, tout);
+    clipHalf(A.w - oz, -L.z, tin, tout);
+    clipHalf(d0.x * p.y - d0.y * p.x, d0.x * L.y - d0.y * L.x, tin, tout);
+    clipHalf(p.x * d1.y - p.y * d1.x, L.x * d1.y - L.y * d1.x, tin, tout);
+    if (tout <= tin) continue;
+    // r² along the ray is convex, so it is largest at an end of the span
+    float rr = uR - B.x;
+    vec2 qa = p.xy + tin * L.xy, qb = p.xy + tout * L.xy;
+    if (max(dot(qa, qa), dot(qb, qb)) >= rr * rr) return true;
   }
   return false;
 }
@@ -253,7 +266,7 @@ float townAO(vec3 p) {
     if (float(i) >= uBldN) break;
     vec2 rc2, tc;
     bldFrame(i, k, rc2, tc);
-    vec2 q = vec2(dot(p.xy, tc), p.z - uBldA[i].y);
+    vec2 q = vec2(atan(dot(p.xy, tc), dot(p.xy, rc2)) * uR, p.z - uBldA[i].y);   // arc length along the floor
     float d = length(max(abs(q) - uBldA[i].zw, vec2(0.0)));
     ao *= mix(0.5, 1.0, smoothstep(0.0, 2.5, d));
   }
@@ -522,7 +535,7 @@ void main() {
       alb = mix(alb, vec3(0.32, 0.31, 0.3), kerb);
       float ks;
       float sArc = spokeOff(angOf(p.xy), ks) * uR;
-      float ring = max(abs(sArc), az - (uShaftHalfZ - uShaftHalf));
+      float ring = max(abs(sArc), abs(az - uCarZ));
       alb = mix(alb, vec3(0.5, 0.48, 0.44), (1.0 - smoothstep(uShaftHalf + 2.8, uShaftHalf + 2.8 + px, ring)) * 0.6);
       if (az > edgeIn) { alb = vec3(0.2, 0.21, 0.22); metal = 0.6; rough = 0.5; }
       ao *= townAO(p);

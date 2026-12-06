@@ -64,18 +64,18 @@ export function computeLayout(p) {
   const ribD = clampN(H * 0.05, 0.15, 0.6);
   const ribW = clampN(H * 0.03, 0.15, 0.5);
 
-  // Hub: small, so its floor is nearly weightless (g × hubR / R). Spokes are
-  // glass lift shafts from the floor up to the hub, each with two cars side by
-  // side (along the axis) that run as a counterweighted pair: one goes up as
-  // the other comes down, so there is always a car at each end.
+  // Hub: small, so its floor is nearly weightless (g × hubR / R). Each spoke
+  // is a pair of square glass lift shafts from the floor up to the hub, about
+  // 50 m apart along the axis (nearer the walls on narrow rings, side by side
+  // on the narrowest), one car in each. The two cars run as a counterweighted
+  // pair: one goes up as the other comes down, so there is always a car at each end.
   const hubR = clampN(R * 0.03, 3, 30);
   const hubHalfL = HW * 1.15 + hubR * 0.4;
   const carHalf = 1.5;                              // the car is 3 m square
   const carH = clampN(H - 0.4, 2.2, 3);
-  const shaftHalf = carHalf + 0.4;                  // across (along the ring)
-  const carZ = carHalf + 0.15;                      // each car's axial offset from the shaft's centre
-  const shaftHalfZ = carZ + carHalf + 0.4;          // along the axis: two cars
-  const hasSpokes = rc > hubR + carH + 2 && HW > shaftHalfZ + 1;
+  const shaftHalf = carHalf + 0.4;                  // each shaft is square
+  const carZ = Math.max(shaftHalf + 0.3, Math.min(25, HW - shaftHalf - 1.5));   // each shaft's axial offset (±)
+  const hasSpokes = rc > hubR + carH + 2 && HW > carZ + shaftHalf + 0.5;
   const spokeN = hasSpokes ? clampN(Math.round((TAU * R) / 160), 3, 12) : 0;
   const liftTravel = hasSpokes ? R - hubR - carH : 0;     // car floor: R at the bottom, hubR + carH at the top
   const spokeR = shaftHalf;                         // (kept for the shader's spoke tests)
@@ -154,7 +154,7 @@ export function computeLayout(p) {
     sideN, sideFill, sideLo, sideHi,
     ribN, ribD, ribW,
     hubR, spokeR, spokeN, hubHalfL,
-    carHalf, carH, shaftHalf, shaftHalfZ, carZ, liftTravel,
+    carHalf, carH, shaftHalf, carZ, liftTravel,
     zoneHalf, zoneAng, town, streetHW, buildings,
     pathHW, bedW, edgeIn,
     lampN, lampZ, lampH,
@@ -183,10 +183,10 @@ export const MAX_BUILDINGS = 16;
 
 /**
  * The buildings of one town (every town is the same, mirrored round its lift).
- * Each is a straight box standing on the floor: s is its centre's arc length
- * from the spoke (at the floor), z its axial centre, hs and hz its half sizes
- * along the ring and across it, h its height, sink how far its base goes below
- * the curved floor at its ends. type 0: shops (a mall), 1: offices, 2: shops
+ * Each is a box bent to the ring: it spans an arc of the floor (s is its
+ * centre's arc length from the spoke, hs its half length, both measured on the
+ * floor), z its axial centre, hz its half depth, h its height (its roof is the
+ * cylinder r = R − h), sink how far its base goes below the floor. type 0: shops (a mall), 1: offices, 2: shops
  * under offices.
  */
 function layoutBuildings(R, H, HW, zoneHalf, shaftHalf) {
@@ -220,7 +220,7 @@ function layoutBuildings(R, H, HW, zoneHalf, shaftHalf) {
         const seed = r();
         for (const ss of [1, -1]) {
           const s = ss * (s0 + hs);
-          const sink = (hs * hs) / (2 * R) + 0.1;
+          const sink = 0.1;
           out.push({ s, z: sz * (z0 + hz), hs, hz, h, type, seed: ss > 0 ? seed : (seed * 7.31) % 1, sink });
         }
       }

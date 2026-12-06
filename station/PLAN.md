@@ -7,7 +7,18 @@ curvature, the spin, the windows and the light feel like at a given size and
 gravity, in orbit low over the Moon (default: the Moon 90° across, half lit,
 with the Earth half lit too).
 
-## v0.4.1 (this version)
+## v0.4.2 (this version)
+
+- The orange push-off line and its landing dot show only in the hub, never
+  out in the ring, however low its gravity.
+- Buildings follow the ring's curve: their long walls and roofs bend with the
+  floor (walls stand on it end to end; roofs are level to walk on), and the
+  shadow rays and collisions use the same bent shape.
+- A spoke's two lifts are now separate shafts about 50 m apart along the axis
+  (near the walls on narrower rings, side by side on the narrowest), still a
+  counterweighted pair.
+
+## v0.4.1
 
 - **The view comes back after a jump.** In flight the view holds still against
   the stars, so the floor tips under you; once you land on firm ground it eases
