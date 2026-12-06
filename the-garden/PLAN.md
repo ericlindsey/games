@@ -35,7 +35,7 @@ hollows). All text in the game is our own.
   the west with the river shining, the White Mountains and the City's glint;
   wooded hills north and south; the Ephel Dúath far in the east.
 
-## Status (0.1.1)
+## Status (0.1.2)
 
 Built:
 - 60 species generated in code: herbs, flowers, ferns, shrubs, trees, weeds and
@@ -52,7 +52,8 @@ Built:
   and the spout, birds singing in phrases.
 - The ruins: pool and coping, paving with gaps, walls, balustrade, steps, gate
   posts, columns, urns, the runnel. Water with duckweed that clears.
-- Éowyn (built in code, walks, kneels, pulls, reaches), third-person camera,
+- Éowyn (built in code, in a straw hat with her hair up and long leather
+  gloves; walks, kneels, pulls, reaches), third-person camera,
   WASD/arrows, drag to look, wheel/pinch to zoom, click/tap to go or to tend,
   a touch thumb-stick.
 - The rules: pulling weeds (in stages), pruning the old roses, clearing the

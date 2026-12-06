@@ -1,6 +1,7 @@
 // Éowyn, as she is here: a lady of Rohan at peace in a garden of Ithilien, in a
-// long pale dress with a grey-green mantle over her shoulders and her golden
-// hair loose down her back. Built in code from turned and swept solids, each
+// long pale dress with a grey-green mantle over her shoulders, her golden hair
+// put up under a finely woven straw hat with a round brim and a leather band,
+// and long brown leather gloves for the work. Built in code from turned and swept solids, each
 // limb on its own pivot; the skirt is bent vertex by vertex as she walks.
 //
 // Poses: 'walk' (by speed), and for work 'kneel' (digging, planting, gathering
@@ -13,7 +14,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 const M = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s.set(sx, sy, sz)).clone();
 const lin = (hex) => new THREE.Color(hex).convertSRGBToLinear();
 
-const DRESS = lin(0xe6e2d2), DRESS_SHADE = lin(0xc8c6b0), MANTLE = lin(0x7a8a68), MANTLE_EDGE = lin(0xa8a070), SKIN = lin(0xe9c3a6), HAIR = lin(0xf0d488), HAIR_DARK = lin(0xc8a050), BELT = lin(0x9a7a3a), SHOE = lin(0x6a5038), LIPS = lin(0xc08070), EYE = lin(0x3a4a5a);
+const DRESS = lin(0xe6e2d2), DRESS_SHADE = lin(0xc8c6b0), MANTLE = lin(0x7a8a68), MANTLE_EDGE = lin(0xa8a070), SKIN = lin(0xe9c3a6), HAIR = lin(0xf0d488), HAIR_DARK = lin(0xc8a050), BELT = lin(0x9a7a3a), GLOVE = lin(0x8a5e36), GLOVE_DARK = lin(0x5e3e24), BAND = lin(0x7a5232), SHOE = lin(0x6a5038), LIPS = lin(0xc08070), EYE = lin(0x3a4a5a);
 
 /** Accumulates geometries with vertex colours into one mesh. */
 class Part {
@@ -45,6 +46,33 @@ class Part {
 }
 function indexed(g) { const n = g.attributes.position.count, idx = []; for (let i = 0; i < n; i++) idx.push(i); g.setIndex(idx); return g; }
 
+/**
+ * Straw plait sewn round and round, as a hat is made: rows running around the
+ * hat (u), each a fine chevron of straws, stacked up the profile (v).
+ */
+function strawTexture() {
+  const W = 128, Hh = 32, c = document.createElement('canvas'); c.width = W; c.height = Hh;
+  const x = c.getContext('2d');
+  x.fillStyle = '#d6bd86'; x.fillRect(0, 0, W, Hh);
+  let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const rows = 4, rh = Hh / rows;
+  for (let j = 0; j < rows; j++) {
+    const y0 = j * rh;
+    for (let i = 0; i < W; i += 3) { // each straw a short slanted stroke, the two halves of the row slanting opposite ways
+      for (const half of [0, 1]) {
+        const t = 0.82 + r() * 0.3, g = (v) => Math.round(v * t);
+        x.strokeStyle = `rgb(${g(232)},${g(212)},${g(160)})`; x.lineWidth = 1.6;
+        const ya = y0 + half * rh / 2 + 0.6, yb = ya + rh / 2 - 1.2;
+        x.beginPath(); x.moveTo(i + (half ? 0 : 2.5), ya); x.lineTo(i + (half ? 2.5 : 0), yb); x.stroke();
+      }
+    }
+    x.fillStyle = 'rgba(110,80,40,0.45)'; x.fillRect(0, y0, W, 0.8); // the seam between rows
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+
 const lathe = (prof, seg = 18) => new THREE.LatheGeometry(prof.map(([r, y]) => V2(Math.max(r, 0.0005), y)), seg);
 /** A limb hanging down from its pivot: rounded ends, tapering rTop -> rBot over len. */
 const limb = (rTop, rBot, len, seg = 10) => lathe([[0, -len], [rBot * 0.7, -len + rBot * 0.3], [rBot, -len + rBot], [(rBot + rTop) / 2, -len / 2], [rTop, -rTop], [rTop * 0.7, -rTop * 0.3], [0, 0]], seg);
@@ -55,6 +83,7 @@ const H = { hem: 0.02, waist: 1.02, bust: 1.24, shoulder: 1.41, neck: 1.47, head
 export function makeEowyn() {
   const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, sheen: 0.6, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.9, 0.9, 0.85) });
   const hairMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05 });
+  const leatherMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
   const root = new THREE.Group(); root.name = 'eowyn';
   const body = new THREE.Group(); root.add(body);    // lowers and bends as she kneels
 
@@ -117,22 +146,28 @@ export function makeEowyn() {
     for (const s of [-1, 1]) b.add(new THREE.SphereGeometry(0.0105, 8, 6), EYE, M(s * 0.032, 0.012, 0.087));
     b.add(new THREE.SphereGeometry(1, 10, 6), LIPS, M(0, -0.052, 0.088, 0, 0, 0, 0.017, 0.006, 0.006));
     head.add(b.mesh(mat));
-    // hair: a cap over the crown and back (open at the face), and a long fall down the back
+    // hair: a cap over the crown and back (open at the face), put up in a knot at the nape
     const h = new Part();
     const cap = new THREE.SphereGeometry(1, 22, 14, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9, 0, Math.PI * 0.68);
     h.add(cap, HAIR, M(0, 0.008, -0.004, -0.12, 0, 0, 0.097, 0.13, 0.112), (x, y, z, c) => c.clone().lerp(HAIR_DARK, 0.25 * (1 - y)));
     // a fringe swept over the brow
     h.add(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.35), HAIR, M(0, 0.04, 0.025, 0.55, 0, 0, 0.09, 0.1, 0.085));
-    const fall = lathe([[0.075, -0.52], [0.115, -0.44], [0.12, -0.25], [0.105, -0.05], [0.095, 0.05], [0.0005, 0.08]], 16);
-    const F = fall.attributes.position;
-    for (let i = 0; i < F.count; i++) {
-      const x = F.getX(i), y = F.getY(i), z = F.getZ(i), wave = 0.006 * Math.sin(Math.atan2(x, z) * 14 + y * 9);
-      F.setXYZ(i, x * 1.2 + wave, y, (z < 0 ? z * 0.5 : z * 0.22) + wave * 0.5);
-    }
-    fall.computeVertexNormals();
-    h.add(fall, HAIR, M(0, -0.02, -0.07, 0.08, 0, 0), (x, y, z, c) => c.clone().lerp(HAIR_DARK, 0.3 * Math.max(0, -y * 1.5)) );
+    h.add(new THREE.SphereGeometry(1, 16, 12), HAIR, M(0, -0.05, -0.098, 0.35, 0, 0, 0.052, 0.044, 0.04), (x, y, z, c) => c.clone().lerp(HAIR_DARK, 0.2 + 0.15 * Math.sin(Math.atan2(x, y) * 7)));
+    h.add(new THREE.TorusGeometry(1, 0.32, 8, 18), HAIR, M(0, -0.045, -0.118, 0.35, 0, 0, 0.034, 0.03, 0.03), (x, y, z, c) => c.clone().lerp(HAIR_DARK, 0.35));
     const hair = h.mesh(hairMat);
     head.add(hair);
+    // the hat: crown and round brim in one turned shell of straw plait, the brim
+    // dipping a little at its edge; a leather band round the crown, tied at the back
+    const straw = strawTexture(); straw.repeat.set(36, 7);
+    const hatMat = new THREE.MeshStandardMaterial({ map: straw, color: 0xe2cc9a, roughness: 0.88, side: THREE.DoubleSide });
+    const hatGeo = lathe([[0.238, 0.014], [0.228, 0.025], [0.2, 0.038], [0.16, 0.047], [0.125, 0.052], [0.114, 0.056], [0.113, 0.07], [0.111, 0.088], [0.105, 0.108], [0.093, 0.124], [0.072, 0.136], [0.04, 0.142], [0.0005, 0.144]], 44);
+    const hat = new THREE.Group(); hat.position.set(0, 0.008, 0.002); hat.rotation.x = -0.09; head.add(hat);
+    const shell = new THREE.Mesh(hatGeo, hatMat); shell.scale.set(1, 1, 1.08); shell.castShadow = true; shell.receiveShadow = true; hat.add(shell);
+    const band = new Part();
+    band.add(lathe([[0.1135, 0.055], [0.1158, 0.058], [0.1152, 0.075], [0.1125, 0.078]], 44), BAND, M(0, 0, 0, 0, 0, 0, 1, 1, 1.08), (x, y, z, c) => c.clone().multiplyScalar(0.9 + 0.2 * Math.sin(Math.atan2(x, z) * 23)));
+    band.add(new THREE.SphereGeometry(1, 8, 6), BAND, M(0, 0.066, -0.125, 0, 0, 0, 0.012, 0.011, 0.007));
+    for (const k of [-1, 1]) band.add(new THREE.BoxGeometry(0.009, 0.05, 0.003), BAND, M(k * 0.008, 0.043, -0.127, 0.08, 0, k * 0.18));
+    hat.add(band.mesh(leatherMat));
   }
 
   // ---- the mantle: hanging from the shoulders down her back, swung by her pace
@@ -172,10 +207,13 @@ export function makeEowyn() {
     sh.add(new Part().add(limb(0.052, 0.042, 0.29), DRESS, M(0, 0, 0)).mesh(mat));
     const el = new THREE.Group(); el.position.y = -0.28; sh.add(el);
     const fa = new Part().add(limb(0.042, 0.032, 0.24), DRESS, M(0, 0, 0));
-    // the sleeve's flare at the wrist, then the hand
-    fa.add(lathe([[0.035, -0.23], [0.06, -0.26], [0.058, -0.27], [0.03, -0.24]], 12), DRESS, M(0, 0, 0));
-    fa.add(new THREE.SphereGeometry(1, 10, 8), SKIN, M(0, -0.3, 0.005, 0, 0, 0, 0.026, 0.05, 0.036));
     el.add(fa.mesh(mat));
+    // a long leather glove: the gauntlet over the sleeve's end, its cuff turned out, then the hand and thumb
+    const gl = new Part();
+    gl.add(lathe([[0.028, -0.266], [0.031, -0.24], [0.035, -0.2], [0.039, -0.16], [0.042, -0.13], [0.049, -0.114], [0.048, -0.104], [0.041, -0.11]], 14), GLOVE, M(0, 0, 0), (x, y, z, c) => c.clone().lerp(GLOVE_DARK, y < -0.2 ? 0.25 : 0.05 + 0.08 * Math.sin(y * 160)));
+    gl.add(new THREE.SphereGeometry(1, 10, 8), GLOVE, M(0, -0.3, 0.005, 0, 0, 0, 0.027, 0.05, 0.037), (x, y, z, c) => c.clone().lerp(GLOVE_DARK, 0.3 * Math.max(0, -y)));
+    gl.add(new THREE.SphereGeometry(1, 8, 6), GLOVE, M(-s * 0.014, -0.29, 0.03, 0.4, 0, -s * 0.3, 0.011, 0.026, 0.012));
+    el.add(gl.mesh(leatherMat));
     sh.rotation.z = s * 0.08;
     arms.push({ sh, el, s });
   }
