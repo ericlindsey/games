@@ -32,6 +32,8 @@ export function groundColor(x, z, out = _c) {
   return out;
 }
 
+const LAND_HAZE = new THREE.Vector3(0x86 / 255, 0x98 / 255, 0x74 / 255); // display (sRGB) values: fog mixes after the output conversion
+
 function material(tex) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: tex.map, normalMap: tex.normal, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.95, metalness: 0 });
   // world-space detail at two scales, to break up the tiling
@@ -42,8 +44,18 @@ function material(tex) {
         vec4 g1 = texture2D( map, vWxz * 0.33 );
         vec4 g2 = texture2D( map, vWxz * 0.071 + 0.37 );
         diffuseColor.rgb *= mix( g1.rgb, g2.rgb, 0.35 ) * 1.25;`)
-      .replace('texture2D( normalMap, vNormalMapUv )', 'texture2D( normalMap, vWxz * 0.33 )');
+      .replace('texture2D( normalMap, vNormalMapUv )', 'texture2D( normalMap, vWxz * 0.33 )')
+      // far land fades to the painted vale's green haze, not the sky's: the vale floor
+      // far below in the west would otherwise read as a pale sea under the backdrop
+      .replace('#include <fog_fragment>', `
+        #ifdef USE_FOG
+          float fogF = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( uLandHaze, fogColor, smoothstep( 1400.0, 2400.0, vFogDepth ) ), fogF );
+        #endif`);
+    s.fragmentShader = 'uniform vec3 uLandHaze;\n' + s.fragmentShader;
+    s.uniforms.uLandHaze = { value: LAND_HAZE };
   };
+  m.customProgramCacheKey = () => 'ground';
   return m;
 }
 
