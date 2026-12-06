@@ -81,7 +81,7 @@ export function bakeImpostors(renderer, kinds, mats, { env = null, frame = 192, 
   renderer.setRenderTarget(rt);
   renderer.setClearColor(0x000000, 0);
   renderer.clear();
-  renderer.setScissorTest(true);
+  rt.scissorTest = true;
   let slot = 0;
   for (let ki = 0; ki < kinds.length; ki++) {
     const { id, variant } = kinds[ki];
@@ -110,15 +110,17 @@ export function bakeImpostors(renderer, kinds, mats, { env = null, frame = 192, 
       cam.updateMatrixWorld();
       plantUniforms.uSunView.value.copy(SUN_DIR).transformDirection(cam.matrixWorldInverse);
       const f = slot + k, x = (f % cols) * frame, y = Math.floor(f / cols) * frame;
-      renderer.setViewport(x, y, frame, frame);
-      renderer.setScissor(x, y, frame, frame);
+      // on the target itself, not the renderer: the shadow pass re-binds the target
+      // (which resets the renderer's viewport), and the target's is free of pixel ratio
+      rt.viewport.set(x, y, frame, frame); rt.scissor.set(x, y, frame, frame);
+      renderer.setRenderTarget(rt);
       if (ki === kinds.length - 1 && k === ANGLES - 1) rt.texture.generateMipmaps = true; // build the mips once, on the last shot
       renderer.render(scene, cam);
     }
     for (const m of meshes) { scene.remove(m); m.geometry.dispose(); }
     slot += ANGLES;
   }
-  renderer.setScissorTest(false);
+  rt.scissorTest = false; rt.viewport.set(0, 0, atlasSize, H); rt.scissor.set(0, 0, atlasSize, H);
   renderer.setRenderTarget(prevTarget);
   renderer.setViewport(prevViewport); renderer.setScissor(prevScissor);
   renderer.setClearColor(prevClear, prevAlpha);
