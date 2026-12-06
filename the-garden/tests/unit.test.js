@@ -12,7 +12,7 @@ import { STAGES, stageOf, growthAt, weedGrowth } from '../src/systems/growth.js'
 import * as G from '../src/systems/garden.js';
 import { wildPlants, overgrowth, SURVIVORS, YOUNG_BASE } from '../src/world/wild.js';
 import { heightAt, streamAt, waterDepth } from '../src/world/terrain.js';
-import { START, inGarden, inPool, POOL, GARDEN } from '../src/world/layout.js';
+import { START, inGarden, inPool, POOL, GARDEN, NURSERY, inNursery } from '../src/world/layout.js';
 import { VERSION } from '../src/config.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -83,6 +83,22 @@ test('the garden: pulling, pruning, the pool, basket, planting, worth', () => {
   assert.deepEqual(G.checkFlowered(s), ['thyme']);
   assert.deepEqual(G.checkFlowered(s), []);
   assert.ok(G.worth(s, weeds) > 5);
+});
+
+test('the nursery bed: outside the walls, holds plants small, adds nothing to worth', () => {
+  assert.ok(inNursery(NURSERY.x, NURSERY.z));
+  for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) assert.ok(!inGarden(NURSERY.x + dx * NURSERY.hx, NURSERY.z + dz * NURSERY.hz), 'corner outside the walls');
+  const s = G.newState();
+  const bed = G.plantAt(s, 'thyme', NURSERY.x, NURSERY.z, 0, 0, 0);
+  const big = G.plantAt(s, 'cypress', NURSERY.x + 0.5, NURSERY.z, 0.5, 0, 0); // came in bigger than the cap: kept as it came
+  const w0 = G.worth(s, []);
+  s.t += 1e6;
+  assert.equal(G.growthOf(s, bed), G.NURSERY_CAP);
+  assert.equal(G.growthOf(s, big), 0.5);
+  assert.equal(G.worth(s, []), w0);
+  const out = G.plantAt(s, 'thyme', 1, 1, 0, 0, 0);
+  s.t += 1e6;
+  assert.equal(G.growthOf(s, out), 1);
 });
 
 test('wild plants: dug ones grow back, seed comes again', () => {

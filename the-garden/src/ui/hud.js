@@ -5,16 +5,10 @@
 import { SPECIES } from '../data/species.js';
 import { GIFT } from '../data/gifts.js';
 import { stageName } from '../systems/growth.js';
+import { iconHTML } from '../plants/icons.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-/** A small swatch for a species: its flower colour, else its leaf. */
-export function swatch(id) {
-  const p = SPECIES[id]?.p ?? {};
-  const c = p.flower ?? p.bloom2 ?? p.leaf ?? p.needle ?? 0x6a8a4a;
-  return '#' + (typeof c === 'number' ? c : 0x6a8a4a).toString(16).padStart(6, '0');
-}
 
 export class Hud {
   constructor() {
@@ -59,7 +53,7 @@ export class Hud {
       if (seen.has(k)) { seen.get(k).count++; continue; }
       seen.set(k, { b, count: 1 });
     }
-    const label = (b, count) => `<span class="sw" style="background:${swatch(b.id)}"></span><span class="what">${esc(SPECIES[b.id].name)}${b.what === 'seed' ? ` <i>seed${count > 1 ? ' ×' + count : ''}</i>` : ''}</span>`;
+    const label = (b, count) => `${iconHTML(b.id)}<span class="what">${esc(SPECIES[b.id].name)}${b.what === 'seed' ? ` <i>seed${count > 1 ? ' ×' + count : ''}</i>` : ''}</span>`;
     if (held) {
       const el = document.createElement('button');
       el.className = 'chip away'; el.textContent = 'Put it back in the basket';
@@ -113,7 +107,7 @@ export class Hud {
 
   showLetter(giftId, then) {
     const g = GIFT[giftId], sp = SPECIES[giftId];
-    $('letter-body').innerHTML = `<p>${esc(g.letter)}</p><p class="from">— ${esc(g.from)}</p><p class="gift"><span class="sw" style="background:${swatch(giftId)}"></span>With it: <b>${esc(sp.name)}</b>, put in your basket.</p>`;
+    $('letter-body').innerHTML = `<p>${esc(g.letter)}</p><p class="from">— ${esc(g.from)}</p><p class="gift">${iconHTML(giftId, 'ic big')}<span>With it: <b>${esc(sp.name)}</b>, put in your basket.</span></p>`;
     this.open('letter');
     this.afterLetter = then;
   }
@@ -134,7 +128,7 @@ export class Hud {
       const marks = [h.gathered && 'gathered', h.planted && 'planted', h.flowered && (sp.kind === 'tree' || sp.kind === 'fern' ? 'grown' : 'flowered')].filter(Boolean).join(' · ');
       const mine = plantsNow.filter((p) => p.id === id);
       const grow = mine.length ? ` — ${mine.length} in the garden, ${stageName(Math.max(...mine.map((p) => p.g)))}` : '';
-      rows.push(`<div class="hb"><span class="sw" style="background:${swatch(id)}"></span><b>${esc(sp.name)}</b> <i>${esc(marks)}${esc(grow)}</i><p>${esc(sp.note ?? '')}</p></div>`);
+      rows.push(`<div class="hb">${iconHTML(id, 'ic big')}<div><b>${esc(sp.name)}</b> <i>${esc(marks)}${esc(grow)}</i><p>${esc(sp.note ?? '')}</p></div></div>`);
     }
     const rest = [unfound && `${unfound} more to find in the country round about`, gifts && `${gifts} that do not grow here, which may yet come as gifts`].filter(Boolean).join('; ');
     $('herbal-body').innerHTML = `<p class="count">${known} of ${total} known</p>` + rows.join('') + (rest ? `<p class="count" style="margin-top:12px">${rest}.</p>` : '');

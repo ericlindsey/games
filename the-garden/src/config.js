@@ -1,6 +1,6 @@
 // Tunables. Pure.
 
-export const VERSION = '0.1.3';
+export const VERSION = '0.1.4';
 export const SEED = 1419; // the year the war ended, by the reckoning of the Shire
 
 export const PLAYER = {

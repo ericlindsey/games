@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 
 const V2 = (x, y) => new THREE.Vector2(x, y);
+const _mA = new THREE.Matrix4(), _mR = new THREE.Matrix4(), _mI = new THREE.Matrix4(), _a = new THREE.Vector3(), _r = new THREE.Vector3(), _ha = new THREE.Vector3(), _hr = new THREE.Vector3();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _v = new THREE.Vector3(), _n = new THREE.Matrix3();
 const M = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s.set(sx, sy, sz)).clone();
 const lin = (hex) => new THREE.Color(hex).convertSRGBToLinear();
@@ -269,19 +270,32 @@ export function makeEowyn() {
     }
     P.needsUpdate = true;
     skirt.geometry.computeVertexNormals();
-    // the mantle trails behind as she walks and stirs in the breeze
-    // it hangs from her shoulders under its own weight, whichever way she bends,
-    // and where it would reach the ground it gathers there behind her
-    mantle.rotation.x = -torso.rotation.x * 0.5; // half: it lies over her bent back, then falls
-    root.updateWorldMatrix(false, true);
-    const hTop = mantle.getWorldPosition(_v).y - root.position.y, floor = -(hTop - 0.03);
+    // the mantle trails behind as she walks and stirs in the breeze. Down to her
+    // waist it lies on her back however she bends; below, it falls from there as
+    // it hung when she stood (lifted with her back, never drawn in), so a bent back
+    // can never push through it; and where it would reach the ground it gathers
+    mantle.rotation.x = 0;
+    torso.updateMatrix(); mantle.updateMatrix();
+    _mA.multiplyMatrices(torso.matrix, mantle.matrix);                                   // mantle -> body, bent
+    _mR.makeTranslation(torso.position.x, torso.position.y, torso.position.z).multiply(mantle.matrix); // as if upright
+    _mI.copy(_mA).invert();
+    const drop = mantle.position.y, floor = 0.03 - body.position.y; // the waist below the mantle's top; the ground, in the body's frame
     const MP = mantle.children[0].geometry.attributes.position, MA = MP.array;
     for (let i = 0; i < MP.count; i++) {
-      const x = mantleRest[i * 3], y = mantleRest[i * 3 + 1], z = mantleRest[i * 3 + 2], v = -y / 1.25;
+      const x = mantleRest[i * 3], y = mantleRest[i * 3 + 1], v = -y / 1.25;
       const flow = v * v * (0.18 * walk + 0.03 * Math.sin(time * 1.7 + x * 4));
-      let yy = y + flow * 0.25, zz = z - flow;
-      if (yy < floor) { zz -= (floor - yy) * 0.7; yy = floor + (yy - floor) * 0.05; }
-      MA[i * 3] = x; MA[i * 3 + 1] = yy; MA[i * 3 + 2] = zz;
+      const yy = y + flow * 0.25, z = mantleRest[i * 3 + 2] - flow;
+      _a.set(x, yy, z).applyMatrix4(_mA);
+      const w = Math.min(1, Math.max(0, (-y - drop + 0.02) / 0.32)), fall = w * w * (3 - 2 * w);
+      if (fall > 0) {
+        _ha.set(x, -drop, z).applyMatrix4(_mA); _hr.set(x, -drop, z).applyMatrix4(_mR);
+        _r.set(x, yy, z).applyMatrix4(_mR);
+        _r.y += _ha.y - _hr.y; _r.z += Math.min(0, _ha.z - _hr.z); _r.x += _ha.x - _hr.x;
+        _a.lerp(_r, fall);
+      }
+      if (_a.y < floor) { _a.z -= (floor - _a.y) * 0.7; _a.y = floor + (_a.y - floor) * 0.05; }
+      _a.applyMatrix4(_mI);
+      MA[i * 3] = _a.x; MA[i * 3 + 1] = _a.y; MA[i * 3 + 2] = _a.z;
     }
     MP.needsUpdate = true;
     mantle.children[0].geometry.computeVertexNormals();

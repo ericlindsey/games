@@ -49,13 +49,14 @@ src/
   config.js          VERSION, SEED, player, basket, quality levels, time (pure)
   data/species.js    every plant: name, kind, form, habitats, growth time, size, what can be taken, note, look (pure)
   data/gifts.js      the gifts, when they come, their letters (pure)
-  world/layout.js    WHERE THINGS ARE: pool, court, walls, gate, streams, paths, landmarks, bounds (pure)
+  world/layout.js    WHERE THINGS ARE: pool, court, walls, gate, nursery, streams, paths, landmarks, bounds (pure)
   world/terrain.js   heightAt(x, z), the stream beds (never rising downstream), the hollow pool (pure)
   world/wild.js      habitats, the wild plants (stable indices), far trees, the overgrowth, survivors (pure)
   world/sky.js       sky dome, sun, fog, environment map
   world/backdrop.js  the painted panorama on a ring beyond the fog
   world/ground.js    ground grid coloured by habitat; a hole where the pool is sunk
   world/surface.js   generated textures: ground grain, marble, limestone
+  world/nursery.js   the nursery bed outside the gate: turned earth in a stone kerb
   world/ruins.js     pool, coping, paving, walls, balustrade, steps, gate posts, columns, urns, runnel;
                      solids (boxes she cannot pass) and the paving's height
   world/water.js     the pool (duckweed cleared by uClear), streams, the hollow pool
@@ -67,6 +68,7 @@ src/
   plants/materials.js leaf and bark materials (wind, translucency) and their shadow twins
   plants/field.js    PlantLayer: plants merged cell by cell, built near, impostors far
   plants/impostors.js photographs of each tree and shrub kind from 8 sides, drawn as cards far off
+  plants/icons.js    little pictures of each plant for the basket, herbal and letters (drawn on demand)
   systems/growth.js  stages, growth over time, weeds (pure)
   systems/garden.js  the rules on the saved state: plants, wild, weeds, pool, basket, herbal, worth (pure)
   systems/save.js    localStorage: the save and the preferences
@@ -85,8 +87,21 @@ tools/shoot.mjs      screenshots of views: node tools/shoot.mjs "query|code" ...
   build into a `Builder` with two groups: `wood` (bark array texture, layer per
   vertex) and `leaf` (the atlas, alpha-tested, double-sided). Every vertex carries
   `wind` (sway, flutter, bark layer).
-- Geometry is cached per species, variant (0-3), stage (0-5) and wild/garden.
+- Geometry is cached per species, variant, stage (0-5) and wild/garden. The
+  wild uses variants 0-3; her plants each take one of 16 (the basket's variant
+  plus four times a hash of the plant's number), so no two look the same.
   Garden trees are scaled to `SAPLING_CAP` (they stay young).
+- Her plants are grown fuller than the wild: the Builder's `leafK` (leaf
+  blades), `flowerK` (whole flowers, applied by the wrapper round `FLOWER` in
+  flowers.js) and `dense` (multiplies the forms' leaf and shoot counts) are set
+  in `buildPlant` (library.js). Wild herbs and shrubs get a little of the size;
+  wild trees none (their impostors and cost depend on them).
+- Plants not drawn far off as impostors are each stretched a few per cent in
+  height by where they stand (`stretch` in field.js), so drifts of one kind vary.
+- Icons (`plants/icons.js`): `iconHTML(id)` gives an `<img>`; a picture not yet
+  made is queued and one is drawn a frame (`updateIcons` in the loop) with the
+  game's renderer into a small sRGB target, read back and kept as a data URL.
+  Herbs are framed by their top (the flowers), trees and shrubs whole.
 - `PlantLayer` merges a cell's plants into one mesh per material. Cells within
   `near` are built (a few ms a frame), farther ones hidden; trees and shrubs
   beyond are drawn as impostor cards (`ImpostorSet`), one draw call each set.
@@ -110,9 +125,15 @@ tools/shoot.mjs      screenshots of views: node tools/shoot.mjs "query|code" ...
   mark once it has run 12 s; a mark left over means the last load died (a phone
   out of memory), so the next steps down a quality. `?quality=` in the URL is
   saved as the choice, and the title links to the other levels.
-- She may plant within the walls, not on paving (gaps are fine), not in the
+- She may plant within the walls, in the nursery bed, or out in the land round
+  about; not on paving (gaps are fine), paths, water or steep ground, not in the
   pool (except water plants, which must be), not in the runnel, not crowding
-  another plant or an uncleared weed (`canPlant` in main.js).
+  another plant, a weed or a wild plant (`canPlant` in main.js).
+- The nursery bed (`NURSERY` in layout.js, drawn by world/nursery.js) lies just
+  outside the east gate, as overflow for the basket: plants there are held at
+  `NURSERY_CAP` growth (or what they came in at, if more), sit close together,
+  count nothing to the garden's worth, and can all be dug up again, trees too.
+  Wild plants inside it are not drawn (their indices are untouched).
 - Gifts come in order as the garden's `worth` passes each threshold (the water
   lily when the pool is clear), with a letter, straight into the basket.
 - All text is our own: notes, letters, notices. Voice: plain, warm, unhurried.
@@ -127,7 +148,8 @@ node tools/shoot.mjs "autostart&fresh|garden.look(16,7,12,0,0,0)"
 ```
 
 URL flags: `?autostart` skips the title, `?fresh` starts a new garden without
-touching the save, `?quality=low|medium|high`, `?gallery[=id|trees]`.
+touching the save, `?quality=low|medium|high`, `?gallery[=id|trees]` (add
+`&garden` to see plants as she grows them).
 In the console `garden.teleport(x, z, yaw)`, `garden.look(x, y, z, tx, ty, tz)`
 (no arguments gives the camera back), `garden.target()`, `garden.act(0|1)`,
 `garden.advance(secs)`, `garden.state()`, `garden.info()` (draw calls, triangles).

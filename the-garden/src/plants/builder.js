@@ -45,6 +45,10 @@ export class Builder {
   constructor(seed, quality = 1) {
     this.rand = rng(seed);
     this.q = quality; // detail: 1 full, lower thins small parts
+    // her own plants are grown fuller than the wild: leaves and flowers larger
+    // (leafK, flowerK), leaves and shoots more (dense, used by the forms' counts)
+    this.leafK = 1; this.flowerK = 1; this.dense = 1;
+    this.blooming = false; // drawing a flower: its petals are not scaled as leaves
     this.wood = group();
     this.leaf = group();
     this.ao = null;     // (x, y, z) -> occlusion factor, applied at the end
@@ -114,6 +118,7 @@ export class Builder {
    */
   leafStrip(base, dir, side, len, wid, o = {}) {
     const G = this.leaf;
+    if (this.leafK !== 1 && !this.blooming && o.cell !== 'stem' && o.cell !== 'moss') { len *= Math.pow(this.leafK, 0.6); wid *= this.leafK; }
     const cell = cellUV(o.cell ?? 'ovate');
     const segs = Math.max(1, Math.round((o.segs ?? 3) * (this.q < 1 && len < 0.1 ? 0.5 : 1))), across = o.across ?? 2;
     let normal = v3.norm(v3.cross(side, dir));

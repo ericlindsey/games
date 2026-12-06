@@ -8,15 +8,17 @@ import { makeSky, SUN_DIR } from './world/sky.js';
 import { makeBackdrop } from './world/backdrop.js';
 import { makeGround } from './world/ground.js';
 import { makeRuins } from './world/ruins.js';
+import { makeNursery } from './world/nursery.js';
 import { makeWater } from './world/water.js';
 import { Grass } from './world/grass.js';
 import { wildPlants, farTrees, overgrowth, SURVIVORS } from './world/wild.js';
-import { streamAt } from './world/terrain.js';
-import { POOL, START, inGarden, inPool } from './world/layout.js';
+import { streamAt, waterDepth, slopeAt } from './world/terrain.js';
+import { POOL, START, inGarden, inPool, inNursery, inBounds, pathDist, waterDist } from './world/layout.js';
 import { plantMaterials, plantUniforms } from './plants/materials.js';
 import { setDetail, plantHeight } from './plants/library.js';
 import { PlantLayer } from './plants/field.js';
 import { bakeImpostors, ImpostorSet } from './plants/impostors.js';
+import { initIcons, updateIcons } from './plants/icons.js';
 import { SPECIES, SAPLING_CAP } from './data/species.js';
 import { giftDue } from './data/gifts.js';
 import { STAGES, stageOf } from './systems/growth.js';
@@ -76,6 +78,7 @@ export async function start(canvas, opts = {}) {
   lap('land');
   await status('Laying the old stones…');
   const ruins = makeRuins(scene);
+  makeNursery(scene);
   const water = makeWater(scene);
   lap('ruins');
 
@@ -90,16 +93,18 @@ export async function start(canvas, opts = {}) {
   lap('tree impostors');
   await tick();
   const shrubBake = bakeImpostors(renderer, kindsOf(wild.shrubs), mats, { env: sky.env, frame: q.impostor / 2 });
+  initIcons(renderer, mats, sky.env);
   new ImpostorSet(scene, treeBake, far.length).set(far);
   lap('shrub impostors');
   const trees = new PlantLayer(scene, mats, { cell: 40, near: q.treeNear, name: 'trees', imp: new ImpostorSet(scene, treeBake, 400), far: 1e4 });
   trees.setItems(wild.trees.map((p) => ({ ...p, wild: true })));
   const shrubs = new PlantLayer(scene, mats, { cell: 16, near: q.shrubNear, name: 'shrubs', imp: new ImpostorSet(scene, shrubBake, 2000), far: 1e4 });
-  shrubs.setItems(wild.shrubs.map((p) => ({ ...p, wild: true })));
+  shrubs.setItems(wild.shrubs.filter((p) => !inNursery(p.x, p.z, -1)).map((p) => ({ ...p, wild: true })));
   const herbs = new PlantLayer(scene, mats, { cell: 12, near: q.herbNear, shadows: false, name: 'herbs' });
   // seedlings go with the herbs (small, near); a tree's is drawn as one grown in the
   // garden. The growth forms keep a least size, so each is scaled to its height
-  herbs.setItems([...wild.herbs.map((p) => ({ ...p, wild: true })), ...wild.young.map((p) => ({ ...p, wild: !p.garden, scale: Math.min(1.2, p.want / plantHeight(p.id, p.variant, p.stage, !p.garden)) }))]);
+  const clearOfBed = (p) => !inNursery(p.x, p.z, -0.4); // nothing wild grows in the nursery bed
+  herbs.setItems([...wild.herbs.filter(clearOfBed).map((p) => ({ ...p, wild: true })), ...wild.young.filter(clearOfBed).map((p) => ({ ...p, wild: !p.garden, scale: Math.min(1.2, p.want / plantHeight(p.id, p.variant, p.stage, !p.garden)) }))]);
   const garden = new PlantLayer(scene, mats, { cell: 8, near: 90, name: 'garden' });
   const layers = [trees, shrubs, herbs, garden];
   const wildItems = new Map();
@@ -117,7 +122,7 @@ export async function start(canvas, opts = {}) {
   const trunks = wild.trees.map((t) => ({ x: t.x, z: t.z, r: (TRUNK[t.id] ?? 0.4) * (t.scale ?? 1) }));
   const collider = new Collider(ruins.solids, trunks);
   const player = new Player(scene, collider, ruins.surfaces);
-  const grass = new Grass(scene, q, ruins.surfaces, (x, z) => collider.blocked(x, z, 0.05, 0));
+  const grass = new Grass(scene, q, ruins.surfaces, (x, z) => collider.blocked(x, z, 0.05, 0) || inNursery(x, z, -0.2));
   const sp0 = state.pos ?? START;
   player.place(sp0.x, sp0.z, sp0.yaw);
   const rig = new CameraRig(camera);
@@ -149,7 +154,7 @@ export async function start(canvas, opts = {}) {
     const k = Math.min(1, Math.max(0, (g - 0.3) / 0.3));
     return s + (1 - s) * k * k * (3 - 2 * k);
   };
-  const plantY = (id, x, z) => (SPECIES[id].water || inPool(x, z) ? POOL.water - 0.03 : groundY(x, z) - 0.02);
+  const plantY = (id, x, z) => (SPECIES[id].water || inPool(x, z) ? POOL.water - 0.03 : groundY(x, z) - 0.02 + (inNursery(x, z) ? 0.07 : 0));
   function syncGarden() {
     const want = new Map();
     for (const w of weeds) {
@@ -163,7 +168,9 @@ export async function start(canvas, opts = {}) {
     }
     for (const p of state.plants) {
       const g = G.growthOf(state, p);
-      want.set('p' + p.n, { id: p.id, x: p.x, z: p.z, rot: p.rot, variant: p.variant, stage: stageOf(g), wild: false, plant: p, g, scale: youngScale(p.id, p.variant, stageOf(g), g) });
+      // each of hers grown from its own seed (16 shapes a kind, not the wild's four)
+      const v = (p.variant ?? 0) + 4 * (((p.n * 2654435761) >>> 0) % 4);
+      want.set('p' + p.n, { id: p.id, x: p.x, z: p.z, rot: p.rot, variant: v, stage: stageOf(g), wild: false, plant: p, g, scale: youngScale(p.id, v, stageOf(g), g) });
     }
     for (const [k, it] of gItems) if (!want.has(k)) { garden.remove(it); gItems.delete(k); }
     for (const [k, w] of want) {
@@ -214,7 +221,8 @@ export async function start(canvas, opts = {}) {
       else acts.push({ label: left > 1 ? `Pull at the ${name}` : `Pull up the ${name}`, pose: 'pull', secs: 1.4, run: () => doPull(c) });
     } else if (c.kind === 'mine') {
       if (sp.take.includes('seed') && c.it.g >= 0.85) acts.push({ label: `Take seed from the ${name}`, pose: 'kneel', secs: 1.0, run: () => doSeed(c) });
-      if (!c.it.rose && sp.kind !== 'tree') acts.push({ label: `Dig up the ${name}`, pose: 'kneel', secs: 1.8, run: () => doDig(c) });
+      // her trees root for good, except in the nursery bed, where things wait to be moved
+      if (!c.it.rose && (sp.kind !== 'tree' || inNursery(c.it.x, c.it.z))) acts.push({ label: `Dig up the ${name}`, pose: 'kneel', secs: 1.8, run: () => doDig(c) });
     } else if (c.kind === 'wild') {
       if (c.it.young) acts.push({ label: sp.kind === 'tree' ? `Dig up the ${name} seedling` : `Dig up the young ${name}`, pose: 'kneel', secs: 1.8, run: () => doDig(c) });
       // a grown shrub is far too big to lift: its seedlings round about are the way to take it home
@@ -305,18 +313,38 @@ export async function start(canvas, opts = {}) {
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2e6b0, transparent: true, opacity: 0.85, depthWrite: false }));
   marker.visible = false; marker.renderOrder = 2;
   scene.add(marker);
+  /**
+   * Why she cannot plant `id` at (x, z), or '' if she can. Inside the walls, the
+   * nursery bed, or out in the land round about: not on paths, paving or stone,
+   * not in water, not on steep ground, not crowding anything else that grows.
+   */
   function canPlant(id, x, z) {
     const sp = SPECIES[id];
     if (sp.water) return inPool(x, z, -0.35) ? '' : 'It wants to stand in water: plant it in the pool.';
     if (inPool(x, z, 0.3)) return 'Not in the pool.';
-    if (!inGarden(x, z, 0.75)) return 'Plant within the garden walls.';
+    const inside = inGarden(x, z, 0.75), bed = inNursery(x, z, 0.12);
+    if (!inside && !bed) {
+      if (inGarden(x, z, -0.6)) return 'Not in the wall.';
+      if (!inBounds(x, z, 4)) return 'That is too far out.';
+      if (inNursery(x, z, -0.3)) return 'Inside the nursery bed, or clear of it.';
+      if (pathDist(x, z) < 1.0) return 'Not on the path.';
+      if (waterDepth(x, z) > 0.02 || waterDist(x, z) < 0.5) return 'Not in the water.';
+      if (slopeAt(x, z) > 0.9) return 'The ground is too steep here.';
+    }
     if (ruins.surfaces(x, z) != null) return 'Not on the paving (though the cracks will do).';
-    if (collider.blocked(x, z, 0.2, 0)) return 'There is stone in the way.';
+    if (collider.blocked(x, z, 0.2, 0)) return inside ? 'There is stone in the way.' : 'Too close to the tree.';
     if (streamAt(x, z).d < 0.6) return 'Not in the runnel.';
-    const me = sp.size[1];
+    const me = sp.size[1] * (bed ? 0.3 : 1); // in the bed they stay small, so can stand close
     for (const it of garden.near_(x, z, 3)) {
-      const gap = Math.max(0.22, (me + plantSize(it.id)[1]) * 0.28);
+      const gap = bed ? 0.3 : Math.max(0.22, (me + plantSize(it.id)[1] * (it.scale ?? 1)) * 0.28);
       if (Math.hypot(it.x - x, it.z - z) < gap) return it.weed && !it.rose ? 'Clear the weeds here first.' : 'Too close to the ' + SPECIES[it.id].name.toLowerCase() + '.';
+    }
+    if (!inside && !bed) {
+      for (const it of [...shrubs.near_(x, z, 3), ...herbs.near_(x, z, 1.5)]) {
+        const gap = Math.max(0.3, (me + plantSize(it.id)[1] * (it.scale ?? 1)) * 0.3);
+        if (Math.hypot(it.x - x, it.z - z) < gap) return 'Too close to the ' + SPECIES[it.id].name.toLowerCase() + '.';
+      }
+      for (const it of trees.near_(x, z, 6)) if (Math.hypot(it.x - x, it.z - z) < (TRUNK[it.id] ?? 0.4) * (it.scale ?? 1) + 0.5 + me * 0.2) return 'Too close to the ' + SPECIES[it.id].name.toLowerCase() + '.';
     }
     return '';
   }
@@ -331,7 +359,8 @@ export async function start(canvas, opts = {}) {
       until: 1.6, run: () => {
         G.takeFromBasket(state, b.n);
         G.plantAt(state, b.id, x, z, b.what === 'seed' ? 0 : b.g, b.variant ?? 0, ((x * 13.7 + z * 7.1) % 6.28 + 6.28) % 6.28);
-        hud.toast(b.what === 'seed' ? `${labelOf(b.id)} sown` : `${labelOf(b.id)} planted`, b.what === 'seed' ? 'Give it time.' : '');
+        if (inNursery(x, z)) hud.toast(`${labelOf(b.id)} in the nursery bed`, 'It will wait here, small, until you find it a place.');
+        else hud.toast(b.what === 'seed' ? `${labelOf(b.id)} sown` : `${labelOf(b.id)} planted`, b.what === 'seed' ? 'Give it time.' : '');
         // keep the same kind in hand (seed after seed), else nothing
         inHand = state.basket.find((i) => i.id === b.id && i.what === b.what)?.n ?? null;
         syncGarden(); refreshBasket();
@@ -418,6 +447,7 @@ export async function start(canvas, opts = {}) {
     refreshBasket();
   }
   function openPanel(id) {
+    hud.showBasketList(false);
     if (id === 'herbal') hud.showHerbal(state, [...gItems.values()].filter((i) => i.plant));
     else hud.open(id);
   }
@@ -513,7 +543,7 @@ export async function start(canvas, opts = {}) {
         marker.visible = !!b && !busy;
         marker.position.set(x, (b && SPECIES[b.id].water && inPool(x, z) ? POOL.water : groundY(x, z)) + 0.03, z);
         marker.material.color.set(why ? 0xd08060 : 0xf2e6b0);
-        hud.setPrompt(b && !why && !busy ? [{ label: (b.what === 'seed' ? 'Sow ' : 'Plant ') + SPECIES[b.id].name.toLowerCase() + ' here' }] : [], b && !busy ? (why || (touch ? 'or tap a place to plant it' : 'or click a place to plant it')) : '');
+        hud.setPrompt(b && !why && !busy ? [{ label: (b.what === 'seed' ? 'Sow ' : 'Plant ') + SPECIES[b.id].name.toLowerCase() + (inNursery(x, z) ? ' in the nursery bed' : ' here') }] : [], b && !busy ? (why || (touch ? 'or tap a place to plant it' : 'or click a place to plant it')) : '');
       } else {
         marker.visible = false;
         hud.setPrompt(busy ? [] : actionsOf(current).slice(0, 2), current || busy ? '' : tooBig());
@@ -531,6 +561,7 @@ export async function start(canvas, opts = {}) {
       saveT += dt;
       if (saveT > TIME.saveEvery) { saveT = 0; persist(); }
     }
+    updateIcons();
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }

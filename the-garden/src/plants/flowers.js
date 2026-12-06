@@ -142,6 +142,17 @@ export const FLOWER = {
 };
 
 /** A round seed head or bud: a closed bell of sepals. */
+// Every kind is drawn at the builder's flower scale (bigger on her own plants),
+// the whole flower at once; while one is drawn its petals are not scaled again
+// as leaves.
+for (const [k, draw] of Object.entries(FLOWER)) {
+  FLOWER[k] = (b, c, axis, size, o) => {
+    if (b.blooming) return draw(b, c, axis, size, o);
+    b.blooming = true;
+    try { return draw(b, c, axis, size * b.flowerK, o); } finally { b.blooming = false; }
+  };
+}
+
 export function bud(b, c, axis, size, color, flex) {
   FLOWER.bell(b, c, axis, size, { petals: 4, open: 0.12, flare: -0.2, c0: color, c1: mixc(color, [0.3, 0.2, 0.25], 0.3), flex, len: 0.8, wid: 0.75 });
 }
