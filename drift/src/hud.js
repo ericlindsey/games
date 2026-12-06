@@ -56,6 +56,27 @@ export class Hud {
     g.restore();
   }
 
+  /**
+   * How big to draw a marker for something `d` m away, so the nearest stands out:
+   * 1 at 300 m, about 1.8 at 100 m, 0.5 at 900 m, 0.3 from 2 km.
+   * Edge arrows use `arrow(d)`, which stops shrinking at 0.5 so far ones still read.
+   */
+  near(d) { return Math.max(0.3, Math.min(1.8, Math.pow(300 / Math.max(d, 1), 0.6))); }
+  arrow(d) { return Math.max(0.5, this.near(d)); }
+
+  /** Draw text centred on x, word-wrapped to the screen width, its last line at y (extra lines go upward). */
+  wrapText(text, x, y, lineH) {
+    const g = this.g, max = this.w - 32;
+    const lines = [];
+    let line = '';
+    for (const word of text.split(' ')) {
+      const t = line ? line + ' ' + word : word;
+      if (line && g.measureText(t).width > max) { lines.push(line); line = word; } else line = t;
+    }
+    lines.push(line);
+    lines.forEach((l, i) => g.fillText(l, x, y - (lines.length - 1 - i) * lineH));
+  }
+
   onScreen(s, m = 0) { return s.front && s.x >= m && s.x <= this.w - m && s.y >= m && s.y <= this.h - m; }
 
   draw(game, input, info) {
@@ -102,10 +123,12 @@ export class Hud {
     // message
     if (game.messageT > 0) {
       g.globalAlpha = Math.min(1, game.messageT * 2);
-      g.font = `600 ${small ? 26 : 34}px system-ui, sans-serif`;
+      const fs = small ? 26 : 34;
+      g.font = `600 ${fs}px system-ui, sans-serif`;
       g.textAlign = 'center';
       g.fillStyle = P.alive ? WHITE : RED;
-      g.fillText(game.message, cx, cy - s * 0.18);
+      // a long message ("Sector clear: fly back…") wraps, upward, so it stays off the crosshair
+      this.wrapText(game.message, cx, cy - s * 0.18, fs * 1.15);
       g.globalAlpha = 1;
     }
   }
@@ -178,7 +201,7 @@ export class Hud {
       this.project(t.pos, scr);
       const dist = t.pos.distanceTo(P.pos);
       if (this.onScreen(scr, 4)) {
-        const r = Math.max(12, Math.min(150, (t.radius * focal) / Math.max(-scr.cz, 1)));
+        const r = Math.max(30 * this.near(dist), Math.min(150, (t.radius * focal) / Math.max(-scr.cz, 1)));
         const c = isT && game.inRange ? RED : isT ? BLUE : 'rgba(143,200,255,0.65)';
         g.strokeStyle = c;
         g.lineWidth = isT ? 2 : 1.3;
@@ -199,7 +222,7 @@ export class Hud {
         g.fillStyle = c;
         g.fillRect(scr.x - 16, scr.y + r + 18, (32 * t.hp) / t.maxHp, 3);
       } else {
-        this.edgeArrow(scr, isT && game.inRange ? RED : isT ? BLUE : 'rgba(143,200,255,0.7)', 0.85);
+        this.edgeArrow(scr, isT && game.inRange ? RED : isT ? BLUE : 'rgba(143,200,255,0.7)', 0.85 * this.arrow(dist));
       }
     }
     const low = P.shields < 60;
@@ -212,7 +235,7 @@ export class Hud {
         g.strokeStyle = ready ? GREEN : 'rgba(125,255,176,0.25)';
         g.fillStyle = g.strokeStyle;
         g.lineWidth = 1.5;
-        const rr = Math.max(7, Math.min(60, (14 * focal) / Math.max(-scr.cz, 1)));
+        const rr = Math.max(16 * this.near(dist), Math.min(60, (14 * focal) / Math.max(-scr.cz, 1)));
         g.beginPath();
         if (rr < 30) g.arc(scr.x, scr.y, rr + 4, 0, Math.PI * 2);
         g.moveTo(scr.x - 4, scr.y); g.lineTo(scr.x + 4, scr.y);
@@ -220,7 +243,7 @@ export class Hud {
         g.stroke();
         if (ready) g.fillText(`${Math.round(dist)} m`, scr.x, scr.y + rr + 18);
       } else if (ready && low) {
-        this.edgeArrow(scr, 'rgba(125,255,176,0.8)', 0.8);
+        this.edgeArrow(scr, 'rgba(125,255,176,0.8)', 0.8 * this.arrow(dist));
       }
     }
     // the gate
@@ -231,14 +254,14 @@ export class Hud {
       if (dist > 120) {
         g.strokeStyle = g.fillStyle = gt.open ? GREEN : 'rgba(255,207,107,0.55)';
         g.lineWidth = gt.open ? 2 : 1.2;
-        const rr = Math.max(10, Math.min(90, (40 * focal) / Math.max(-scr.cz, 1)));
+        const rr = Math.max(26 * this.near(dist), Math.min(90, (40 * focal) / Math.max(-scr.cz, 1)));
         g.beginPath();
         g.arc(scr.x, scr.y, rr, 0, Math.PI * 2);
         g.stroke();
         g.fillText(`gate ${Math.round(dist)} m`, scr.x, scr.y + rr + 14);
       }
     } else if (gt.open) {
-      this.edgeArrow(scr, GREEN, 1.2);
+      this.edgeArrow(scr, GREEN, 1.2 * Math.max(0.7, this.near(dist)));
     }
   }
 
@@ -254,7 +277,7 @@ export class Hud {
       this.project(d.pos, scr);
       const dist = d.pos.distanceTo(P.pos);
       if (this.onScreen(scr, 4)) {
-        const r = Math.max(12, Math.min(80, (5 * focal) / Math.max(-scr.cz, 1)));
+        const r = Math.max(28 * this.near(dist), Math.min(80, (5 * focal) / Math.max(-scr.cz, 1)));
         if (!d.active && dist > 1500) continue;
         // yellow; the current target red once it's within bolt range; sleeping guards faint
         const c = isT && game.inRange ? RED : d.active || isT ? YELLOW : 'rgba(255,215,96,0.45)';
@@ -277,7 +300,7 @@ export class Hud {
           }
         }
       } else if (d.active) {
-        this.edgeArrow(scr, isT ? (game.inRange ? RED : YELLOW) : 'rgba(255,215,96,0.8)');   // the way to turn
+        this.edgeArrow(scr, isT ? (game.inRange ? RED : YELLOW) : 'rgba(255,215,96,0.8)', this.arrow(dist));   // the way to turn
       }
     }
     // lead marker

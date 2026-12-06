@@ -32,7 +32,13 @@ export const VIEWS = [
   { name: 'depot', hash: '', eval: "drift.start(); drift.sector(2); drift.freeze(); { const t = drift.game.level.targets[0]; drift.view([t.pos.x - 120, t.pos.y + 40, t.pos.z + 170], t.pos.toArray()); }" },
   { name: 'ring', hash: '', eval: "drift.start(); drift.freeze(); { const r = drift.game.level.rings[0]; drift.view([r.pos.x + 25, r.pos.y + 8, r.pos.z + 70], r.pos.toArray()); drift.game.player.shields = 40; }" },
   { name: 'gate-open', hash: '', eval: "drift.start(); drift.freeze(); drift.game.clearDrones(); for (const t of drift.game.level.targets) drift.game.destroyTarget(t); drift.game.cleared = true; drift.game.level.setGateOpen(true); drift.view([30, 15, -260], [0, 0, 0])", wait: 3500 },
+  // sector 4 from above and behind the gate: the rings spread out, markers sized by distance
+  { name: 'overview', hash: '', eval: "drift.start(); drift.sector(4); drift.freeze(); drift.game.player.shields = 40; drift.view([0, 700, 300], [0, 0, -1100])", wait: 1500 },
+  // off-screen drones near and far: edge arrows sized by distance
+  { name: 'arrows', hash: '', eval: DEMO + "; { const g = drift.game, P = g.player.pos; [[120, 0, 40], [-1600, 200, 300], [500, -500, 200]].forEach(([x, y, z], i) => { const d = g.drones[i]; d.pos.set(P.x + x, P.y + y, P.z + z); d.mesh.position.copy(d.pos); }); }" },
   { name: 'phone-portrait', device: 'iPhone 13', hash: '', eval: DEMO },
+  // the long sector-clear message must wrap, not run off a narrow screen
+  { name: 'phone-clear', device: 'iPhone 13', hash: '', eval: "drift.start(); drift.freeze(); drift.game.say('Sector clear: fly back out through the gate', 4); drift.hold()" },
   { name: 'phone-landscape', device: 'iPhone 13 landscape', hash: '', eval: DEMO },
   { name: 'phone-start', device: 'iPhone 13', hash: '', eval: '' },
   { name: 'phone-panel', device: 'iPhone 13', hash: '', eval: 'drift.start(); drift.setPanel(true)' },

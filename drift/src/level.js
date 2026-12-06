@@ -232,16 +232,32 @@ export function layoutFor(n, maxDrones) {
   for (const k of kinds) place(k, 800, far + 600, 0.9, 450);
   for (let i = 0; i < buoys; i++) place('buoy', 250, far + 300, 1.3, 180);
 
-  // healing rings: partway along the routes to the big targets, plus one near the gate
+  // healing rings: one near the gate, one on the way to each relay or depot, and
+  // one out on a flank; kept at least 500 m from each other so they are spread
+  // through the sector rather than bunched on the axis
   const rings = [];
   const ringAt = (pos, normal) => rings.push({ pos, normal: normal.clone().normalize() });
   ringAt(new THREE.Vector3(30 - rnd() * 60, 20 - rnd() * 40, -320), into);
+  const clear = (pos) => rings.every((r) => r.pos.distanceTo(pos) > 500) &&
+    targets.every((t) => t.pos.distanceTo(pos) > KINDS[t.kind].radius + 120);
+  const tryRing = (make) => {
+    for (let tries = 0; tries < 40; tries++) {
+      const [pos, normal] = make();
+      if (clear(pos)) { ringAt(pos, normal); return; }
+    }
+  };
   for (const t of targets) {
     if (t.kind === 'buoy') continue;
-    const f = 0.45 + rnd() * 0.15;
-    const side = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, 0).normalize().multiplyScalar(60 + rnd() * 60);
-    ringAt(t.pos.clone().multiplyScalar(f).add(side), t.pos);
+    tryRing(() => {
+      const f = 0.35 + rnd() * 0.5;
+      const side = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(120 + rnd() * 280);
+      return [t.pos.clone().multiplyScalar(f).add(side), t.pos];
+    });
   }
+  tryRing(() => {
+    const pos = dirIn(1.5).multiplyScalar(600 + rnd() * far * 0.8);
+    return [pos, pos];
+  });
 
   // drones: guards for relays and depots, then hunters that come for you from the start
   const guards = [];

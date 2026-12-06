@@ -127,8 +127,11 @@ on every module there (and the stylesheet) when releasing.
 2. `node tools/shoot.mjs --out <dir>` and look at every picture. It fails on any
    console error or shader compile error. Views: start, default (three drones,
    frozen), newtonian (sliding sideways fast: dust streaks, velocity arrow),
-   firing, drone-close, explosion, panel, relay, depot, ring, gate-open, and
-   phone portrait/landscape/start/panel (iPhone 13). Software WebGL runs at a few frames a second, so time-based
+   firing, drone-close, explosion, panel, relay, depot, ring, gate-open,
+   overview (sector 4 from above the gate: ring spread, markers sized by
+   distance), arrows (off-screen drones near and far), and phone
+   portrait/landscape/start/panel, plus phone-clear (the long sector-clear
+   message wrapping) (iPhone 13). Software WebGL runs at a few frames a second, so time-based
    things are driven with `drift.hold()` and `drift.step()`.
 3. For gameplay changes, `node tools/bot.mjs --seconds 120 --die-at 30` (and
    again with another preset via `--hash`): check sectors clear and jump, a death
