@@ -35,7 +35,7 @@ hollows). All text in the game is our own.
   the west with the river shining, the White Mountains and the City's glint;
   wooded hills north and south; the Ephel Dúath far in the east.
 
-## Status (0.1.3)
+## Status (0.1.4)
 
 Built:
 - 60 species generated in code: herbs, flowers, ferns, shrubs, trees, weeds and
@@ -58,7 +58,8 @@ Built:
   a touch thumb-stick.
 - The rules: pulling weeds (in stages), pruning the old roses, clearing the
   pool, digging up wild plants and her own, gathering seed, the basket,
-  planting where allowed, growth over game time and a little while away, the
+  planting inside the walls or out in the land round about, the nursery bed
+  outside the east gate (plants wait there small), growth over game time and a little while away, the
   herbal, gifts with letters, save and load.
 
 Known rough:
@@ -74,6 +75,14 @@ Known rough:
 - Planted rotation and seed variants use simple hashes; fine for now.
 
 Fixed in polish (worth knowing):
+- 0.1.4, from the owner's second play: a nursery bed for when the basket is
+  full and she is not ready to plant; planting outside the walls (a cypress by
+  the avenue); pictures of each plant in the basket, herbal and letters in place
+  of colour dots; the mantle drapes over her bent back (it lies on her back to
+  the waist and falls from there, so bending cannot push through it); leaves and
+  flowers larger and fuller on her plants (a little larger in the wild); each of
+  her plants grown from its own seed (16 shapes a kind) and every near plant
+  stretched a few per cent in height, so no two look alike.
 - 0.1.3, from the owner's first play: the crash recovery above; the mantle
   draped outside her body (it clipped her back) and hanging under its own weight
   as she bends; the basket as one button with a short scrolling list (the chips

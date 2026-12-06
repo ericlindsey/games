@@ -18,6 +18,7 @@ import { plantMaterials, plantUniforms } from './plants/materials.js';
 import { setDetail, plantHeight } from './plants/library.js';
 import { PlantLayer } from './plants/field.js';
 import { bakeImpostors, ImpostorSet } from './plants/impostors.js';
+import { initIcons, updateIcons } from './plants/icons.js';
 import { SPECIES, SAPLING_CAP } from './data/species.js';
 import { giftDue } from './data/gifts.js';
 import { STAGES, stageOf } from './systems/growth.js';
@@ -92,6 +93,7 @@ export async function start(canvas, opts = {}) {
   lap('tree impostors');
   await tick();
   const shrubBake = bakeImpostors(renderer, kindsOf(wild.shrubs), mats, { env: sky.env, frame: q.impostor / 2 });
+  initIcons(renderer, mats, sky.env);
   new ImpostorSet(scene, treeBake, far.length).set(far);
   lap('shrub impostors');
   const trees = new PlantLayer(scene, mats, { cell: 40, near: q.treeNear, name: 'trees', imp: new ImpostorSet(scene, treeBake, 400), far: 1e4 });
@@ -445,6 +447,7 @@ export async function start(canvas, opts = {}) {
     refreshBasket();
   }
   function openPanel(id) {
+    hud.showBasketList(false);
     if (id === 'herbal') hud.showHerbal(state, [...gItems.values()].filter((i) => i.plant));
     else hud.open(id);
   }
@@ -558,6 +561,7 @@ export async function start(canvas, opts = {}) {
       saveT += dt;
       if (saveT > TIME.saveEvery) { saveT = 0; persist(); }
     }
+    updateIcons();
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
