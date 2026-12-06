@@ -8,7 +8,7 @@
 //   0 floor shell     A pavers, B grass, C deck plate, D soil
 //   1 ceiling shell   A ceiling tiles, B hull
 //   2 side walls      A wall panels, B hull
-//   3 hub (inside and out)  A hull, B wall panels
+//   3 hub (inside and out)  A hull, B wall panels, C leaves (the garden strips)
 //   4 trunks          A bark          5 foliage   A leaves
 //   6 ribs, shafts    A hull          7 bench wood A wood
 //   8 dark metal      A hull          9 lamp globes
@@ -324,7 +324,8 @@ export function buildStation(L, shared, tex, quality) {
   // Hub: a drum, seen from outside and from inside (where it is nearly weightless)
   const hub = new THREE.CylinderGeometry(L.hubR, L.hubR, 2 * L.hubHalfL, Math.max(96, Math.ceil((TAU * L.hubR) / 1.2)), 1, false);
   hub.rotateX(Math.PI / 2);
-  group.add(new THREE.Mesh(hub, mat(3, THREE.DoubleSide, [tex.hull, tex.wall])));
+  group.add(new THREE.Mesh(hub, mat(3, THREE.DoubleSide, [tex.hull, tex.wall, tex.leaves])));
+  hubDetails(L, group, mat, tex);
   const glass = new THREE.Group();
   const cars = [];
   if (L.spokeN > 0) buildLifts(L, group, glass, cars, mat, tex, shared);
@@ -474,7 +475,7 @@ function buildLifts(L, group, glass, cars, mat, tex, shared) {
     for (const a of [-e, e]) for (const z of [-e, e]) beam(ang, [R, a, zc + z], [hubR - 0.2, a, zc + z], post);
     for (let i = 0; i <= nFrames; i++) frameAt(ang, rc - ((rc - hubR) * i) / nFrames, post * 0.9, zc);
     frameAt(ang, R - carH - 0.25, post * 0.8, zc);         // door head at the deck
-    for (const a of [-e, e]) for (const z of [-1.05, 1.05]) beam(ang, [R, a, zc + z], [R - carH - 0.25, a, zc + z], 0.12);   // door jambs
+    for (const a of [-1.05, 1.05]) for (const z of [-e, e]) beam(ang, [R, a, zc + z], [R - carH - 0.25, a, zc + z], 0.12);   // door jambs, at the shaft's ±z ends
     // the shaft's glass: four faces from the deck to the hub
     const g = new THREE.BufferGeometry();
     const P = [], N = [];
@@ -493,15 +494,15 @@ function buildLifts(L, group, glass, cars, mat, tex, shared) {
   group.add(new THREE.Mesh(steel.build(), mat(6, THREE.FrontSide, [tex.hull])));
   glass.add(spokeLines(L, shared));
 
-  // the car: floor plate, corner posts, a roof frame (open: you leave by the
-  // roof at the hub), handrails on the two closed sides
+  // the car: floor plate, corner posts, a roof frame (open), handrails on the
+  // two closed sides (±across); the doors are at its ±z ends
   const frame = new Merger();
   const at = (x, y, z, sx, sy, sz) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz));
   frame.add(box, at(0.08, 0, 0, 0.16, 2 * C, 2 * C));
   for (const a of [-1, 1]) for (const z of [-1, 1]) frame.add(box, at(-carH / 2, a * (C - 0.05), z * (C - 0.05), carH, 0.1, 0.1));
   for (const a of [-1, 1]) frame.add(box, at(-carH, a * (C - 0.05), 0, 0.12, 0.1, 2 * C));
   for (const z of [-1, 1]) frame.add(box, at(-carH, 0, z * (C - 0.05), 0.12, 2 * C, 0.1));
-  for (const z of [-1, 1]) frame.add(box, at(-1.0, 0, z * (C - 0.12), 0.06, 2 * C - 0.3, 0.06));
+  for (const a of [-1, 1]) frame.add(box, at(-1.0, a * (C - 0.12), 0, 0.06, 0.06, 2 * C - 0.3));
   const carGeo = frame.build();
   const carMat = mat(8, THREE.FrontSide, [tex.hull]);
   const gp = [], gn = [];
@@ -523,6 +524,46 @@ function buildLifts(L, group, glass, cars, mat, tex, shared) {
     glass.add(gl);
     cars.push({ mesh: m, glass: gl });
   }
+}
+
+/**
+ * Things in the hub: a guide line down the axis with lights along it (for
+ * floating across), and handrails either side of the path out of each lift's
+ * doors. The garden strips, colour codes and floor chevrons are painted by
+ * the shader (kind 3).
+ */
+function hubDetails(L, group, mat, tex) {
+  const cyl = template(new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).translate(0, 0.5, 0));
+  const ball = template(new THREE.SphereGeometry(1, 12, 8));
+  const metal = new Merger(), lights = new Merger();
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const end = L.hubHalfL - 0.05;
+  metal.add(cyl, between(V(0, 0, -end), V(0, 0, end), 0.05));
+  const nB = Math.max(2, Math.round((2 * end) / 6));
+  for (let i = 1; i < nB; i++) {
+    const z = -end + (2 * end * i) / nB;
+    lights.add(ball, new THREE.Matrix4().compose(V(0, 0, z), new THREE.Quaternion(), V(0.13, 0.13, 0.13)));
+  }
+  if (L.spokeN > 0) {
+    const h = 0.95, len = 3, gap = 2 * (L.carZ - L.shaftHalf);
+    for (let k = 0; k < L.spokeN; k++) {
+      const ang = (k * TAU) / L.spokeN, c = Math.cos(ang), s = Math.sin(ang);
+      const W = (rho, a, z) => V(c * rho - s * a, s * rho + c * a, z);
+      for (const zc of [-L.carZ, L.carZ]) {
+        for (const sg of [-1, 1]) {
+          if (sg === -Math.sign(zc) && gap < len + 0.5) continue;          // the two shafts too close: no rails between them
+          const z0 = zc + sg * (L.shaftHalf + 0.15), z1 = zc + sg * (L.shaftHalf + len);
+          if (Math.abs(z1) > L.hubHalfL - 0.5) continue;
+          for (const a of [-1.3, 1.3]) {
+            metal.add(cyl, between(W(L.hubR - h, a, z0), W(L.hubR - h, a, z1), 0.035));
+            for (const z of [z0, z1]) metal.add(cyl, between(W(L.hubR, a, z), W(L.hubR - h, a, z), 0.03));
+          }
+        }
+      }
+    }
+  }
+  group.add(new THREE.Mesh(metal.build(), mat(8, THREE.FrontSide, [tex.hull])));
+  group.add(new THREE.Mesh(lights.build(), mat(9, THREE.FrontSide, [])));
 }
 
 /**

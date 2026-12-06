@@ -7,7 +7,22 @@ curvature, the spin, the windows and the light feel like at a given size and
 gravity, in orbit low over the Moon (default: the Moon 90° across, half lit,
 with the Earth half lit too).
 
-## v0.4.3 (this version)
+## v0.4.4 (this version)
+
+- Lift doors turned 90°: they are at the car's two ends, along the axis, so
+  you walk straight in at one end and out of the other, at the deck and in
+  the hub.
+- Glass over the empty shaft openings in the hub again, so you walk across
+  them (instead of a rail round them).
+- A minimum hub size, so the tops of neighbouring cars standing in the hub
+  stay at least 3 m apart (small rings get a bigger hub, with a little more
+  gravity at its wall).
+- Hub details: a guide line with beacons down the axis, rails by each car's
+  doors, chevrons pointing to the doors in each spoke's own colour (also on
+  the collar round its shafts), garden strips under grow lights between the
+  spokes, and a lamp ring and docking target on each end cap.
+
+## v0.4.3
 
 - Push off (and Jump) goes when you let go: hold it in the hub to see the
   orange line and dot, aim with the view, release to fly.
