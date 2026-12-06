@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { forwardOf } from './flight.js';
 
+const GATE_SHUT = 'rgba(190,200,212,0.5)';   // the gate before the sector is clear
 const YELLOW = '#ffd760', BLUE = '#8fc8ff', GREEN = '#7dffb0', CYAN = '#8ff5d8', DIM = 'rgba(143,245,216,0.55)', RED = '#ff7a52', AMBER = '#ffcf6b', WHITE = '#eaf7ff';
 
 export class Hud {
@@ -276,8 +277,10 @@ export class Hud {
         g.moveTo(scr.x, scr.y - 4); g.lineTo(scr.x, scr.y + 4);
         g.stroke();
         if (ready) g.fillText(`${Math.round(dist)} m`, scr.x, scr.y + rr + 18);
-      } else if (ready && low) {
-        this.edgeArrow(scr, 'rgba(125,255,176,0.8)', 0.8 * this.arrow(dist), 'ring');
+      } else {
+        // always shown; brighter and bigger when you need one, faint while it recharges
+        const col = !ready ? 'rgba(125,255,176,0.25)' : low ? 'rgba(125,255,176,0.95)' : 'rgba(125,255,176,0.55)';
+        this.edgeArrow(scr, col, (low && ready ? 1 : 0.8) * this.arrow(dist), 'ring');
       }
     }
     // the gate
@@ -286,7 +289,7 @@ export class Hud {
     const dist = gt.pos.distanceTo(P.pos);
     if (this.onScreen(scr, 4)) {
       if (dist > 120) {
-        g.strokeStyle = g.fillStyle = gt.open ? GREEN : 'rgba(255,207,107,0.55)';
+        g.strokeStyle = g.fillStyle = gt.open ? GREEN : GATE_SHUT;
         g.lineWidth = gt.open ? 2 : 1.2;
         const rr = Math.max(26 * this.near(dist), Math.min(90, (40 * focal) / Math.max(-scr.cz, 1)));
         g.beginPath();
@@ -294,8 +297,9 @@ export class Hud {
         g.stroke();
         g.fillText(`gate ${Math.round(dist)} m`, scr.x, scr.y + rr + 14);
       }
-    } else if (gt.open) {
-      this.edgeArrow(scr, GREEN, 1.2 * Math.max(0.7, this.near(dist)), 'gate');
+    } else {
+      // grey until the sector is clear, then green
+      this.edgeArrow(scr, gt.open ? GREEN : GATE_SHUT, (gt.open ? 1.2 : 0.8) * Math.max(0.7, this.near(dist)), 'gate');
     }
   }
 
@@ -307,14 +311,14 @@ export class Hud {
     g.font = `${small ? 11 : 12}px system-ui, sans-serif`;
     g.textAlign = 'center';
     for (const d of game.drones) {
+      if (!d.active) continue;      // a sleeping guard is docked to its target: off the scope until it wakes
       const isT = d === game.target;
       this.project(d.pos, scr);
       const dist = d.pos.distanceTo(P.pos);
       if (this.onScreen(scr, 4)) {
         const r = Math.max(28 * this.near(dist), Math.min(80, (5 * focal) / Math.max(-scr.cz, 1)));
-        if (!d.active && dist > 1500) continue;
-        // yellow; the current target red once it's within bolt range; sleeping guards faint
-        const c = isT && game.inRange ? RED : d.active || isT ? YELLOW : 'rgba(255,215,96,0.45)';
+        // yellow; the current target red once it's within bolt range
+        const c = isT && game.inRange ? RED : YELLOW;
         g.strokeStyle = c;
         g.lineWidth = isT ? 2 : 1.4;
         const k = r * 0.45;
@@ -333,7 +337,7 @@ export class Hud {
             g.fillRect(scr.x - 13 + i * 9, scr.y - r - 9, 7, 3);
           }
         }
-      } else if (d.active) {
+      } else {
         this.edgeArrow(scr, isT ? (game.inRange ? RED : YELLOW) : 'rgba(255,215,96,0.8)', this.arrow(dist));   // the way to turn
       }
     }
