@@ -175,14 +175,26 @@ export function makeEowyn() {
   let mantleRest;
   {
     const W0 = 0.36, W1 = 0.62, L = 1.25, cols = 12, rows = 14, pos = [], idx = [], col = [];
-    for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
-      const v = j / rows, u = i / cols - 0.5, w = W0 + (W1 - W0) * v;
-      const a = u * (Math.PI * 0.95), r = w / 2;
-      const x = Math.sin(a) * r * 1.15, z = -Math.cos(a) * r * 0.55 + r * 0.45 - v * 0.08, y = -v * L;
-      const fold = 0.012 * Math.sin(u * 30) * v;
-      pos.push(x, y, z - fold);
-      const c = (j === rows || i === 0 || i === cols) ? MANTLE_EDGE : MANTLE;
-      col.push(c.r, c.g, c.b);
+    // the body's half-width and half-depth at a height: the bodice above the waist,
+    // the skirt (with its folds) below; the mantle hangs just outside it
+    const prof = (pts, y) => { for (let k = 1; k < pts.length; k++) if (y <= pts[k][1]) { const [r0, y0] = pts[k - 1], [r1, y1] = pts[k]; return r0 + (r1 - r0) * (y - y0) / (y1 - y0); } return pts[pts.length - 1][0]; };
+    const BOD = [[0.135, 0], [0.13, 0.08], [0.15, 0.18], [0.155, 0.22], [0.14, 0.3], [0.17, 0.35], [0.12, 0.43]];
+    const SKIRT = [[0.33, H.hem], [0.32, 0.12], [0.27, 0.45], [0.2, 0.8], [0.15, H.waist]];
+    const bodyAt = (y) => y >= H.waist ? (([r]) => [r, r * 0.66])([prof(BOD, y - H.waist)]) : (([r]) => [r * 1.04 * 1.09, r * 0.9 * 1.09])([prof(SKIRT, y)]);
+    const top = H.shoulder + 0.02, Z0 = -0.06; // where the mantle group hangs from, in the body's frame
+    let hw = 0, hd = 0; // cloth hanging from what it passes over never comes back in
+    for (let j = 0; j <= rows; j++) {
+      const v = j / rows, y = -v * L, [bw, bd] = bodyAt(top + y);
+      hw = Math.max(hw, bw + 0.04, (W0 + (W1 - W0) * v) / 2 * 1.15);
+      hd = Math.max(hd, bd + 0.045 + v * 0.03);
+      for (let i = 0; i <= cols; i++) {
+        const u = i / cols - 0.5, a = u * (Math.PI * 0.95);
+        const x = Math.sin(a) * hw, z = -Math.cos(a) * hd - Z0;
+        const fold = 0.012 * Math.sin(u * 30) * v;
+        pos.push(x, y, z - fold);
+        const c = (j === rows || i === 0 || i === cols) ? MANTLE_EDGE : MANTLE;
+        col.push(c.r, c.g, c.b);
+      }
     }
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const a = j * (cols + 1) + i; idx.push(a, a + 1, a + cols + 1, a + 1, a + cols + 2, a + cols + 1); }
     const g = new THREE.BufferGeometry();
@@ -258,11 +270,18 @@ export function makeEowyn() {
     P.needsUpdate = true;
     skirt.geometry.computeVertexNormals();
     // the mantle trails behind as she walks and stirs in the breeze
+    // it hangs from her shoulders under its own weight, whichever way she bends,
+    // and where it would reach the ground it gathers there behind her
+    mantle.rotation.x = -torso.rotation.x * 0.5; // half: it lies over her bent back, then falls
+    root.updateWorldMatrix(false, true);
+    const hTop = mantle.getWorldPosition(_v).y - root.position.y, floor = -(hTop - 0.03);
     const MP = mantle.children[0].geometry.attributes.position, MA = MP.array;
     for (let i = 0; i < MP.count; i++) {
       const x = mantleRest[i * 3], y = mantleRest[i * 3 + 1], z = mantleRest[i * 3 + 2], v = -y / 1.25;
-      const flow = v * v * (0.18 * walk + 0.03 * Math.sin(time * 1.7 + x * 4) + kn * 0.3);
-      MA[i * 3] = x; MA[i * 3 + 1] = y + flow * 0.25 + kn * v * 0.25; MA[i * 3 + 2] = z - flow + kn * v * 0.25;
+      const flow = v * v * (0.18 * walk + 0.03 * Math.sin(time * 1.7 + x * 4));
+      let yy = y + flow * 0.25, zz = z - flow;
+      if (yy < floor) { zz -= (floor - yy) * 0.7; yy = floor + (yy - floor) * 0.05; }
+      MA[i * 3] = x; MA[i * 3 + 1] = yy; MA[i * 3 + 2] = zz;
     }
     MP.needsUpdate = true;
     mantle.children[0].geometry.computeVertexNormals();
