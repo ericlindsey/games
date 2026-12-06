@@ -276,9 +276,19 @@ function groundStep(L, cars, P, w, input, dt) {
     }
   } else if (s.type === 'hub') {
     P.e[2] = clampN(P.e[2], -L.hubHalfL + EYE, L.hubHalfL - EYE);
-    // an open car roof below: you drift down into it
     const q = shaftLocal(L, P.e[0], P.e[1], P.e[2]);
-    if (Math.abs(q.across) < L.carHalf - MARGIN && Math.abs(q.cz) < L.carHalf - MARGIN && carAtTop(L, cars[q.c])) {
+    if (L.carUp) {
+      // a car standing in the hub: walk in through its doors, else round it;
+      // an empty shaft's opening has a rail round it
+      if (inShaft(L, q, MARGIN)) {
+        const car = cars[q.c];
+        if (carAtTop(L, car) && Math.abs(q.cz) < 1.0) {
+          if (Math.abs(q.across) < L.carHalf - MARGIN) P.surf = { type: 'car', c: q.c };
+          P.e[2] = car.zc + clampN(q.cz, -0.95, 0.95);
+        } else pushOutOfShaft(L, P, q);
+      }
+    } else if (Math.abs(q.across) < L.carHalf - MARGIN && Math.abs(q.cz) < L.carHalf - MARGIN && carAtTop(L, cars[q.c])) {
+      // an open car roof below: you drift down into it
       P.air = true;
       P.jump = null;
     }
@@ -287,9 +297,10 @@ function groundStep(L, cars, P, w, input, dt) {
     const q = shaftLocal(L, P.e[0], P.e[1], P.e[2]);
     const lim = L.carHalf - MARGIN;
     const cz = P.e[2] - car.zc;
-    const door = carAtBottom(car) && Math.abs(cz) < 1.0;
+    const top = L.carUp && carAtTop(L, car);
+    const door = (carAtBottom(car) || top) && Math.abs(cz) < 1.0;
     if (door && Math.abs(q.across) > L.carHalf) {
-      P.surf = { type: 'floor' };           // stepped out onto the deck
+      P.surf = { type: top ? 'hub' : 'floor' };   // stepped out onto the hub's wall or the deck
     } else {
       const across = door ? q.across : clampN(q.across, -lim, lim);
       setShaftLocal(L, P, car.k, across, er, car.zc + clampN(cz, -lim, lim));
@@ -358,12 +369,20 @@ function collide(L, cars, P, w) {
   const r = len2(x, y);
   const rc = L.R - L.H;
 
-  // in a lift shaft: the car is the only place to be
-  if (L.spokeN && r >= L.hubR) {
+  // in a lift shaft (or a car standing in the hub): the car is the only place to be
+  if (L.spokeN) {
     const q = shaftLocal(L, x, y, z);
-    if (inShaft(L, q)) {
-      const car = cars[q.c];
-      const fr = carFloorR(L, car), top = fr - L.carH;
+    const car = cars[q.c];
+    const hubCar = L.carUp && carAtTop(L, car) && r > L.hubR - L.carH - 0.6;
+    const fr = carFloorR(L, car), top = fr - L.carH;
+    // came at a car from the side (in the hub, or on the deck): its glass walls
+    // keep you out, but for the doors at either end
+    const door = (carAtBottom(car) || (L.carUp && carAtTop(L, car))) && Math.abs(q.cz) < 1.0;
+    const side = (Math.abs(q.across) > L.carHalf && !door) || Math.abs(q.cz) > L.carHalf;
+    if (inShaft(L, q) && side && r > top - 0.6 && (r < L.hubR ? hubCar : r > rc)) {
+      pushOutOfShaft(L, P, q);
+      if (r >= L.hubR) return;
+    } else if (inShaft(L, q) && (r >= L.hubR || hubCar)) {
       if (r > top - 0.6 && r < fr + 0.6) {
         const lim = L.carHalf - MARGIN;
         let across = q.across, zz = q.cz, er = r;
@@ -395,7 +414,7 @@ function collide(L, cars, P, w) {
     }
     if (r > L.hubR - EYE) {
       const q = L.spokeN ? shaftLocal(L, x, y, z) : null;
-      const open = q && Math.abs(q.across) < L.carHalf - MARGIN && Math.abs(q.cz) < L.carHalf - MARGIN && carAtTop(L, cars[q.c]);
+      const open = q && !L.carUp && Math.abs(q.across) < L.carHalf - MARGIN && Math.abs(q.cz) < L.carHalf - MARGIN && carAtTop(L, cars[q.c]);
       if (!open) {
         const s = (L.hubR - EYE) / r;
         P.e[0] *= s; P.e[1] *= s;

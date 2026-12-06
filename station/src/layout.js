@@ -77,7 +77,11 @@ export function computeLayout(p) {
   const carZ = Math.max(shaftHalf + 0.3, Math.min(25, HW - shaftHalf - 1.5));   // each shaft's axial offset (±)
   const hasSpokes = rc > hubR + carH + 2 && HW > carZ + shaftHalf + 0.5;
   const spokeN = hasSpokes ? clampN(Math.round((TAU * R) / 160), 3, 12) : 0;
-  const liftTravel = hasSpokes ? R - hubR - carH : 0;     // car floor: R at the bottom, hubR + carH at the top
+  // At the top a car rises into the hub until its floor is flush with the hub's
+  // wall, so you walk out through its doors (where the hub is roomy enough;
+  // in a tiny hub the car stops below the wall and you leave by its open roof)
+  const carUp = hubR >= carH + 2;
+  const liftTravel = hasSpokes ? R - hubR - (carUp ? 0 : carH) : 0;     // car floor: R at the bottom
   const spokeR = shaftHalf;                         // (kept for the shader's spoke tests)
 
   // Towns: round each lift, offices and shops on either side of a boulevard,
@@ -86,7 +90,9 @@ export function computeLayout(p) {
   const town = spokeN > 0 && HW >= 10 && H >= 4.5;
   const zoneHalf = !spokeN ? 0 : town ? clampN(spacing * 0.18, 25, 120) : shaftHalf + 4;
   const zoneAng = zoneHalf / R;
-  const buildings = town ? layoutBuildings(R, H, HW, zoneHalf, shaftHalf) : [];
+  // the plaza round the lifts: open floor, and in each side wall one tall window
+  const plaza = town ? Math.min(zoneHalf * 0.3, shaftHalf + 22) : 0;
+  const buildings = town ? layoutBuildings(R, H, HW, zoneHalf, plaza) : [];
   const streetHW = town ? clampN(HW * 0.16, 4, 10) : 0;
   const inZone = (ang) => spokeN > 0 && Math.abs(spokeOffset(ang, spokeN)) < zoneAng;
 
@@ -154,8 +160,8 @@ export function computeLayout(p) {
     sideN, sideFill, sideLo, sideHi,
     ribN, ribD, ribW,
     hubR, spokeR, spokeN, hubHalfL,
-    carHalf, carH, shaftHalf, carZ, liftTravel,
-    zoneHalf, zoneAng, town, streetHW, buildings,
+    carHalf, carH, shaftHalf, carZ, liftTravel, carUp,
+    zoneHalf, zoneAng, town, streetHW, buildings, plaza,
     pathHW, bedW, edgeIn,
     lampN, lampZ, lampH,
     treeN, treeRows, crownH, trees,
@@ -189,11 +195,10 @@ export const MAX_BUILDINGS = 16;
  * cylinder r = R − h), sink how far its base goes below the floor. type 0: shops (a mall), 1: offices, 2: shops
  * under offices.
  */
-function layoutBuildings(R, H, HW, zoneHalf, shaftHalf) {
+function layoutBuildings(R, H, HW, zoneHalf, plaza) {
   const r = rng(31);
   const streetHW = clampN(HW * 0.16, 4, 10);
   const lane = Math.min(4, HW * 0.08);
-  const plaza = Math.min(zoneHalf * 0.3, shaftHalf + 22);
   const alley = 5;
   const zIn = streetHW, zOut = HW - lane;
   const depth = zOut - zIn;

@@ -151,10 +151,16 @@ const controls = new Controls(canvas, document.getElementById('joy'), document.g
 const jumpBtn = document.getElementById('jump');
 const rideBtn = document.getElementById('ride');
 const promptEl = document.getElementById('prompt');
-for (const [b, fn] of [[jumpBtn, () => controls.pressJump()], [rideBtn, () => controls.pressUse()]]) {
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
-  b.addEventListener('click', (e) => e.preventDefault());
-}
+rideBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); controls.pressUse(); });
+// Jump / Push off: hold to aim (in the hub the orange line shows), release to go
+jumpBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  try { jumpBtn.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+  controls.holdJump();
+});
+jumpBtn.addEventListener('pointerup', (e) => { e.preventDefault(); controls.releaseJump(); });
+jumpBtn.addEventListener('pointercancel', () => controls.cancelJump());
+for (const b of [jumpBtn, rideBtn]) b.addEventListener('click', (e) => e.preventDefault());
 
 // --- Frame -----------------------------------------------------------------
 const qAtt = new THREE.Quaternion();
@@ -441,12 +447,14 @@ function level(up, rate, dt) {
 /** In the hub (or a car at the top of its shaft), not out in the ring however low its gravity. */
 const inHub = () => Math.hypot(P.e[0], P.e[1]) < layout.hubR + layout.carH && Math.abs(P.e[2]) < layout.hubHalfL;
 
-let aimT = 0;
-/** In near-weightlessness, show where a push-off toward the view would carry you. */
+let aimT = 0, aimLanded = false;
+/** While Push off is held in the hub, show where releasing it would carry you. */
 function updateAim(inside, om, fwd) {
-  const show = inside && !P.air && P.felt.g < 0.1 && inHub();
-  aimLine.visible = aimEnd.visible = show;
-  if (!show || performance.now() - aimT < 80) return;
+  const show = inside && !P.air && P.felt.g < 0.1 && inHub() && controls.jumpHeld;
+  aimLine.visible = show;
+  aimEnd.visible = show && aimLanded;
+  if (!show) { aimT = 0; aimLine.geometry.setDrawRange(0, 0); return; }
+  if (performance.now() - aimT < 80) return;
   aimT = performance.now();
   const path = predictPath(layout, cars, P, om, [fwd.x, fwd.y, fwd.z], 60, 0.1);
   const pos = aimLine.geometry.attributes.position;
@@ -455,7 +463,7 @@ function updateAim(inside, om, fwd) {
   pos.needsUpdate = true;
   aimLine.geometry.setDrawRange(1, Math.max(0, n - 1));
   aimEnd.position.set(...path.pts[n - 1]);
-  aimEnd.visible = path.landed;
+  aimEnd.visible = aimLanded = path.landed;
 }
 
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -473,9 +481,10 @@ function updateHud(inside) {
   if (!inside) text = '';
   else if (car && car.v !== 0) text = `Lift ${liftName(car)}: ${Math.abs(car.v).toFixed(1)} m/s ${car.v > 0 ? 'up' : 'down'}${car.express ? ' (express)' : ''}${touch ? '' : ' · E or Shift: express'}`;
   else if (car && carAtBottom(car)) text = `A glass lift to the hub · Ride ▲${k('E')} to go up; its twin comes down`;
-  else if (car && carAtTop(layout, car)) text = `At the hub, nearly weightless · look up and Push off${k('Space')}: the orange line is your path`;
+  else if (controls.jumpHeld && aimLine.visible) text = 'Aiming: let go to push off along the orange line';
+  else if (car && carAtTop(layout, car)) text = `At the hub, nearly weightless · walk out through the doors, or hold Push off${k('Space')} to aim`;
   else if (P.air && r < layout.hubR) text = 'Floating: you hold still against the stars while the hub turns round you';
-  else if (!P.air && P.felt.g < 0.1 && inHub()) text = `Push off${k('Space')} where you look: the orange line is your path · land in a lift to ride down`;
+  else if (!P.air && P.felt.g < 0.1 && inHub()) text = `Hold Push off${k('Space')} to aim where you look, let go to fly · walk into a lift to ride down`;
   promptEl.textContent = text;
   promptEl.hidden = !text;
 }
@@ -534,6 +543,8 @@ window.station = {
   get view() { return getView(); },
   get aimShown() { return aimLine.visible; },
   jump: () => controls.pressJump(),
+  holdJump: () => controls.holdJump(),          // aim (in the hub the orange line shows) ...
+  releaseJump: () => controls.releaseJump(),    // ... and go
   goTo,
   get layout() { return layout; },
   set(key, v) { params[key] = v; panel.set(key, v); if (BY_KEY[key]?.rebuild) rebuild(); else if (BY_KEY[key]?.relayout) relayout(); },

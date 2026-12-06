@@ -48,7 +48,7 @@ uniform float uR, uH, uHW;
 uniform float uCeilN, uCeilFill, uCeilHalfZ;
 uniform float uSideN, uSideFill, uSideLo, uSideHi;
 uniform float uSpokeN, uSpokeR, uHubR, uHubHalfL;
-uniform float uShaftHalf, uCarZ, uZoneAng, uZoneHalf, uStreetHW;
+uniform float uShaftHalf, uCarZ, uZoneAng, uZoneHalf, uPlaza, uStreetHW;
 #define MAXB 16
 uniform vec4 uBldA[MAXB];   // per building of a town: arc offset from the spoke (at the floor), z, half length, half depth
 uniform vec4 uBldB[MAXB];   // height, type, seed, how far its base sinks below the floor
@@ -153,13 +153,20 @@ bool ceilGlass(vec3 q, float m) {
   return true;
 }
 
+// Beside the plaza round a spoke's lifts (where the side walls get one tall window)?
+bool byLifts(float a, float m) {
+  if (uPlaza < 0.5) return false;
+  float ks;
+  return abs(spokeOff(a, ks)) * uR < uPlaza - 1.0 + m;
+}
 // Side-wall glass: a band of windows between sill and head height, all round
-// but for the towns.
+// but for the towns, where there is one tall pane beside each plaza instead.
 bool sideGlass(vec3 q, float m) {
   if (uSideN < 0.5 || uSideFill <= 0.0) return false;
   float h = uR - length(q.xy);
   if (h < uSideLo - m || h > uSideHi + m) return false;
   float a = angOf(q.xy);
+  if (byLifts(a, m)) return true;
   float cell = TAU / uSideN;
   float k = floor(a / cell);
   float clen = cell * uR;
@@ -370,7 +377,7 @@ float occl(vec3 p, vec3 L) {
         if (dot(q.xy, dir) <= 0.0) continue;
         float rq = length(q.xy);
         if (rq < rc || rq > uR || abs(q.z) > uHW) continue;
-        if (rq < rr || abs(q.z) > uHW - uRibD) return 0.0;
+        if (rq < rr || (abs(q.z) > uHW - uRibD && !byLifts(ang, uRibD))) return 0.0;
       }
     }
   }
@@ -421,6 +428,58 @@ float lines(float x, float period, float hw, float px) {
   float l = 1.0 - smoothstep(hw, hw + px, d);
   return mix(l, min(1.0, 2.0 * hw / period), smoothstep(period * 0.15, period * 0.4, px));
 }
+// A building's facade at (u, v) metres (along, up from its foot): shopfronts
+// and signs on the ground floor, bands of office windows above, rooms seen
+// through the glass (interior mapping). type 0 shops, 1 offices, 2 shops
+// under offices; bh its height; rd the view ray in the facade's frame (x
+// along, y up, z into the building); Ng the facade's normal, Vv toward the eye.
+void facade(float u, float v, vec2 fp, float type, float seed, float bh, vec3 rd, vec3 Ng, vec3 Vv,
+            inout vec3 alb, inout float rough, inout vec3 emis, inout vec3 N, inout float amb) {
+  bool shops = type < 0.5 || type > 1.5;
+  float glass = 0.0;
+  vec3 rm = vec3(0.0);
+  const float GROUND = 5.0, ST = 3.8;
+  if (v < GROUND) {
+    if (v > 0.15 && v < 4.0) {                     // shopfronts (or a lobby), mullions every 2 m
+      glass = 1.0 - lines(u, 2.0, 0.05, fp.x);
+      float unit = floor(u / 8.0);
+      float hue = hash12(vec2(unit, seed * 97.0));
+      rm = room(vec2(mod(u, 8.0), v - 0.15), vec2(8.0, 3.85), 9.0, rd, hue)
+         * (shops ? mix(vec3(1.0, 0.82, 0.6), vec3(0.85, 0.95, 1.0), step(0.6, hue)) * 0.75 : vec3(0.5));
+    } else if (shops && v > 4.15 && v < 4.85) {    // a lit sign over each shop
+      float unit = floor(u / 8.0);
+      float h1 = hash12(vec2(unit, seed * 51.0));
+      vec3 sc = h1 < 0.2 ? vec3(0.9, 0.2, 0.15) : h1 < 0.4 ? vec3(0.2, 0.55, 0.9) : h1 < 0.6 ? vec3(0.95, 0.7, 0.2)
+              : h1 < 0.8 ? vec3(0.3, 0.8, 0.45) : vec3(0.9, 0.9, 0.85);
+      float lx = mod(u, 8.0);
+      float letters = step(1.2, lx) * step(lx, 1.2 + 2.0 + 3.0 * h1) * step(0.35, hash12(vec2(floor(u * 3.0), unit)));
+      float ly = step(4.3, v) * step(v, 4.7);
+      alb = vec3(0.06); rough = 0.4;
+      emis += sc * letters * ly * 0.9;
+    }
+  } else if (v < bh - 0.8) {
+    float n = floor((v - GROUND) / ST);
+    float fv = v - GROUND - n * ST;
+    float lo = type < 0.5 ? 1.3 : 0.95, hi = type < 0.5 ? 2.6 : 3.5;
+    float bay = type < 0.5 ? 3.0 : 1.5;
+    float band = step(lo, fv) * step(fv, hi);
+    glass = band * (1.0 - lines(u, bay, 0.05, fp.x));
+    float roomN = floor(u / 4.5);
+    float hr = hash12(vec2(roomN + n * 31.0, seed * 73.0));
+    float lit = hr < 0.3 ? 0.08 : 0.4 + 0.5 * hr;
+    rm = room(vec2(mod(u, 4.5), fv), vec2(4.5, ST), 6.0, rd, hash12(vec2(n, seed))) * lit * vec3(1.0, 0.96, 0.88) * 0.55;
+    if (hash12(vec2(roomN * 1.7 + n, seed * 13.0)) < 0.15) rm = vec3(0.32, 0.29, 0.24) * lit * 0.6;   // blinds down
+  }
+  if (glass > 0.0) {
+    float F = 0.04 + 0.96 * pow(1.0 - max(dot(Ng, Vv), 0.0), 5.0);
+    emis += rm * (1.0 - F) * glass;
+    alb = mix(alb, vec3(0.015, 0.02, 0.025), glass);
+    rough = mix(rough, 0.06, glass);
+    amb = mix(amb, 0.05, glass);
+    N = normalize(mix(N, Ng, glass));
+  }
+}
+
 // Arc length that tiles evenly round the ring (no seam at angle 0).
 float arcM(vec2 xy, float r, float period) {
   float n = max(1.0, floor(TAU * r / period + 0.5));
@@ -661,6 +720,25 @@ void main() {
     N = normalize(T * tn.x + Bv * tn.y + Ng * tn.z);
     if (uKind == 1 && ceilGlass(p, 0.15)) { alb = vec3(0.07); N = Ng; }
     if (uKind == 2 && sideGlass(p, 0.12)) { alb = vec3(0.07); N = Ng; }
+    if (uKind == 2 && uBldN > 0.5) {
+      // a town's outer buildings back onto the side walls: from outside, their
+      // windows show in the hull (from inside the wall stays plain)
+      float kk;
+      float sA = spokeOff(angOf(p.xy), kk) * uR, hh = uR - r;
+      vec2 fpw = vec2(fwidth(sA), fwidth(hh));
+      vec3 Tf = normalize(cross(upL, Ng));
+      vec3 Vv = normalize(cameraPosition - p);
+      vec3 rd = vec3(dot(-Vv, Tf), dot(-Vv, upL), dot(Vv, Ng));
+      for (int i = 0; i < MAXB; i++) {
+        if (float(i) >= uBldN) break;
+        vec4 A = uBldA[i], B = uBldB[i];
+        if (A.y * p.z <= 0.0 || abs(A.y) + A.w < uHW - 5.0) continue;
+        float x = sA - A.x;
+        if (abs(x) > A.z - 0.3 || hh > B.x || hh < 0.0) continue;
+        facade(x * sign(dot(Tf, T)) + A.z, hh, fpw, 1.0, B.z, B.x, rd, Ng, Vv, alb, rough, emis, N, amb);
+        break;
+      }
+    }
   } else {
     vec4 tx; vec3 tn;
     if (hubIn) {                                        // inside the hub: panels, light strips, framed openings
@@ -722,52 +800,9 @@ void main() {
         N = normalize(Tf * tn.x + upL * tn.y + Ng * tn.z);
         amb = 0.7;
         float u = vUv.x, v = vUv.y;
-        vec2 fp = fwidth(vUv);
-        bool shops = type < 0.5 || type > 1.5;
-        float glass = 0.0;
-        vec3 rm = vec3(0.0);
         vec3 Vv = normalize(cameraPosition - p);
         vec3 rd = vec3(dot(-Vv, Tf), dot(-Vv, upL), dot(Vv, Ng));
-        const float GROUND = 5.0, ST = 3.8;
-        if (v < GROUND) {
-          if (v > 0.15 && v < 4.0) {                     // shopfronts (or a lobby), mullions every 2 m
-            glass = 1.0 - lines(u, 2.0, 0.05, fp.x);
-            float unit = floor(u / 8.0);
-            float hue = hash12(vec2(unit, seed * 97.0));
-            rm = room(vec2(mod(u, 8.0), v - 0.15), vec2(8.0, 3.85), 9.0, rd, hue)
-               * (shops ? mix(vec3(1.0, 0.82, 0.6), vec3(0.85, 0.95, 1.0), step(0.6, hue)) * 0.75 : vec3(0.5));
-          } else if (shops && v > 4.15 && v < 4.85) {    // a lit sign over each shop
-            float unit = floor(u / 8.0);
-            float h1 = hash12(vec2(unit, seed * 51.0));
-            vec3 sc = h1 < 0.2 ? vec3(0.9, 0.2, 0.15) : h1 < 0.4 ? vec3(0.2, 0.55, 0.9) : h1 < 0.6 ? vec3(0.95, 0.7, 0.2)
-                    : h1 < 0.8 ? vec3(0.3, 0.8, 0.45) : vec3(0.9, 0.9, 0.85);
-            float lx = mod(u, 8.0);
-            float letters = step(1.2, lx) * step(lx, 1.2 + 2.0 + 3.0 * h1) * step(0.35, hash12(vec2(floor(u * 3.0), unit)));
-            float ly = step(4.3, v) * step(v, 4.7);
-            alb = vec3(0.06); rough = 0.4;
-            emis += sc * letters * ly * 0.9;
-          }
-        } else if (v < bh - 0.8) {
-          float n = floor((v - GROUND) / ST);
-          float fv = v - GROUND - n * ST;
-          float lo = type < 0.5 ? 1.3 : 0.95, hi = type < 0.5 ? 2.6 : 3.5;
-          float bay = type < 0.5 ? 3.0 : 1.5;
-          float band = step(lo, fv) * step(fv, hi);
-          glass = band * (1.0 - lines(u, bay, 0.05, fp.x));
-          float roomN = floor(u / 4.5);
-          float hr = hash12(vec2(roomN + n * 31.0, seed * 73.0));
-          float lit = hr < 0.3 ? 0.08 : 0.4 + 0.5 * hr;
-          rm = room(vec2(mod(u, 4.5), fv), vec2(4.5, ST), 6.0, rd, hash12(vec2(n, seed))) * lit * vec3(1.0, 0.96, 0.88) * 0.55;
-          if (hash12(vec2(roomN * 1.7 + n, seed * 13.0)) < 0.15) rm = vec3(0.32, 0.29, 0.24) * lit * 0.6;   // blinds down
-        }
-        if (glass > 0.0) {
-          float F = 0.04 + 0.96 * pow(1.0 - max(dot(Ng, Vv), 0.0), 5.0);
-          emis += rm * (1.0 - F) * glass;
-          alb = mix(alb, vec3(0.015, 0.02, 0.025), glass);
-          rough = mix(rough, 0.06, glass);
-          amb = mix(amb, 0.05, glass);
-          N = normalize(mix(N, Ng, glass));
-        }
+        facade(u, v, fwidth(vUv), type, seed, bh, rd, Ng, Vv, alb, rough, emis, N, amb);
         ao *= mix(0.6, 1.0, smoothstep(0.0, 1.5, v));
       }
     } else {                                            // lamp globe
