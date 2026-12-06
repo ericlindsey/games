@@ -8,7 +8,20 @@ dogfight (fights stay close, aim is predictable), for the controls (you stop
 when you let go, velocity follows the nose), or just habit? Separate the
 pieces and feel each one, on a phone first.
 
-## v0.3 (this version)
+## v0.4 (this version)
+
+- **Markers sized by distance**, so the nearest thing stands out: HUD boxes,
+  diamonds, ring and gate circles never shrink below a minimum that scales
+  with distance (1× at 300 m, ~1.8× at 100 m, 0.5× at 900 m, 0.3× beyond
+  2 km); edge arrows scale the same way but stop shrinking at 0.5×.
+- **Healing rings spread out**: still one near the gate and one on the way to
+  each relay or depot, placed anywhere from a third to most of the way there and
+  up to 400 m off the line, plus one out on a flank; every pair at least 500 m
+  apart (it was as close as 190 m).
+- The centre message wraps to the screen width ("Sector clear: fly back out
+  through the gate" ran off a phone in portrait), growing upward off the crosshair.
+
+## v0.3
 
 Tweaks from the first play of 0.2:
 
@@ -49,7 +62,8 @@ Tweaks from the first play of 0.2:
   **Hunters** (sector − 1, up to 4) chase from the start. "Most drones in a
   sector" caps the total (default 10).
 - **Healing rings** (green): fly through for full shields; each then takes 20 s
-  to recharge. One near the gate, one on the way to each relay or depot.
+  to recharge. One near the gate, one on the way to each relay or depot
+  (and one on a flank since 0.4).
   Passive shield regeneration is now off by default (a slider, 0–20/s).
 - HUD: blue diamond brackets and edge arrows for targets with health bars, ring
   markers (edge arrows when shields are under 60%), the gate (arrow when open),
