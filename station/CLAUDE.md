@@ -57,7 +57,7 @@ float across it and ride another lift down.
   weightless hub. Inside: a guide line with beacons down the axis, rails
   either side of each car's doors, chevrons on the wall pointing to the
   doors in the spoke's colour (each spoke has its own, also on the collar
-  round its shafts), garden strips under grow lights between the spokes,
+  round its shafts and on the deck below), garden strips under grow lights between the spokes,
   and a ring of lamps and a docking target on each end cap. In
   flight your body keeps its orientation against the stars, so the hub turns
   round you. Jump / Push off goes when you let go of it: while
@@ -113,6 +113,13 @@ float across it and ride another lift down.
   long as the plaza (`byLifts()` in `sideGlass()`; the wall posts are left
   out there, in the mesh and in `occl()`). The trees, lamps, benches and
   shrubs keep out.
+- **Wayfinding paint** on the deck (`wayfind()` in the shader), in each
+  spoke's colour (`spokeCode()`, shared with the hub; hues step by the golden
+  ratio so neighbours differ): two lines down the middle of the ring with
+  chevrons every 12 m pointing to the nearest spoke, breaking halfway where
+  the colour changes; at the spoke a ring where they meet, a lane with
+  chevrons out to each lift's near door, a band round each shaft and a short
+  run of chevrons at the far door.
 - **Aliasing from afar**: bays are ~15 m and glazing bars ~5 m apart, and a
   bar is left out (as glass) where the pixel footprint (`gPx`) is over 2.5×
   its width, for the window holes and their shadows alike. Steel beams (kind

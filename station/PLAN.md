@@ -7,7 +7,18 @@ curvature, the spin, the windows and the light feel like at a given size and
 gravity, in orbit low over the Moon (default: the Moon 90° across, half lit,
 with the Earth half lit too).
 
-## v0.4.4 (this version)
+## v0.4.5 (this version)
+
+- Wayfinding paint on the deck in each spoke's colour, matching the hub: two
+  lines down the middle of the ring with chevrons pointing to the nearest
+  spoke's lifts, changing colour halfway between spokes; at the spoke, lanes
+  with chevrons out to each lift's door and a band round each shaft.
+- Spoke colours now step round the colour wheel by the golden ratio, so
+  neighbouring spokes never look alike (they were nearly the same hue on
+  rings with many spokes).
+- The hub's chevrons now point to the car doors (they pointed away).
+
+## v0.4.4
 
 - Lift doors turned 90°: they are at the car's two ends, along the axis, so
   you walk straight in at one end and out of the other, at the deck and in

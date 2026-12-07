@@ -119,6 +119,13 @@ bool inShaft(vec3 q, float m) {
   return abs(length(q.xy) * sin(da)) < uShaftHalf + m && abs(abs(q.z) - uCarZ) < uShaftHalf + m;
 }
 
+// Each spoke's colour, the same in the hub and on the deck below it. Hues step
+// round the wheel by the golden ratio, so neighbouring spokes never look alike.
+vec3 spokeCode(float ks) {
+  float k0 = mod(ks, uSpokeN);
+  return 0.55 + 0.4 * cos(TAU * (fract(k0 * 0.618034) + vec3(0.0, 0.33, 0.67)));
+}
+
 // ---------------------------------------------------------------- windows ----
 
 // Ceiling glass: a skylight round the ring, centred across the width, closed
@@ -428,6 +435,51 @@ float lines(float x, float period, float hw, float px) {
   float l = 1.0 - smoothstep(hw, hw + px, d);
   return mix(l, min(1.0, 2.0 * hw / period), smoothstep(period * 0.15, period * 0.4, px));
 }
+// A painted line of half-width hw at distance x; far off it fades to its share of the pixel.
+float aline(float x, float hw, float px) {
+  return clamp((hw - x) / px + 0.5, 0.0, 1.0) * min(1.0, 2.0 * hw / px);
+}
+// Bands of chevrons along v, 0.9 m apart, each 0.3 m wide; faded out with distance.
+float chevrons(float v, float px) {
+  float f = fract(v / 0.9);
+  float e = px / 0.9;
+  return smoothstep(0.0, e, f) * (1.0 - smoothstep(0.33, 0.33 + e, f)) * (1.0 - smoothstep(0.15, 0.4, px));
+}
+// Wayfinding on the deck, in the nearest spoke's colour (the same as in the hub):
+// two lines down the middle of the ring with chevrons between them every 12 m
+// pointing to that spoke's lifts; at the spoke, a lane out to each lift's near
+// door and a band round its shaft. The colour changes halfway between spokes,
+// where the lines break. Returns the paint's colour and coverage.
+vec4 wayfind(vec3 p, float px) {
+  if (uSpokeN < 0.5) return vec4(0.0);
+  float ks;
+  float d = abs(spokeOff(angOf(p.xy), ks) * uR);   // arc to the nearest spoke
+  float halfway = PI * uR / uSpokeN;
+  float az = abs(p.z);
+  float lw = min(1.4, uPathHW * 0.7);              // the lines' distance from the middle
+  float m = 0.0;
+  // down the middle
+  if (d > lw - 0.08 && d < halfway - 1.0) {
+    m = aline(abs(az - lw), 0.07, px);
+    if (az < lw - 0.3 && d > lw + 2.0 && d < halfway - 3.0) {
+      float v = d - 0.7 * az;                       // chevrons' apex nearest the spoke
+      m = max(m, chevrons(v, px) * step(mod(v, 12.0), 2.6));
+    }
+  }
+  // the lanes out to the lifts' near doors, and a band round each shaft
+  float doorZ = uCarZ - uShaftHalf - 0.4;
+  if (az > lw - 0.08 && az < doorZ) {
+    m = max(m, aline(abs(d - lw), 0.07, px));
+    if (d < lw - 0.3 && az > lw + 1.0) m = max(m, chevrons((doorZ - az) - 0.7 * d, px));
+  }
+  if (d < lw - 0.3 && az < lw - 0.3) m = max(m, aline(abs(length(vec2(d, az)) - lw * 0.6), 0.07, px));   // a ring where they meet
+  float ring = max(d, abs(az - uCarZ));
+  m = max(m, aline(abs(ring - uShaftHalf - 0.5), 0.15, px));
+  // the far door: a short run of chevrons, as in the hub
+  float vf = az - uCarZ - uShaftHalf - 0.35;
+  if (d < 1.0 && vf > 0.2 && vf < 3.0) m = max(m, chevrons(vf - 0.7 * d, px));
+  return vec4(spokeCode(ks), m * 0.9);
+}
 // A building's facade at (u, v) metres (along, up from its foot): shopfronts
 // and signs on the ground floor, bands of office windows above, rooms seen
 // through the glass (interior mapping). type 0 shops, 1 offices, 2 shops
@@ -631,6 +683,11 @@ void main() {
       tn = tnorm(uNrmC, uv, dux, duy, uSizeC, 1.0);
       alb = tx.rgb; rough = tx.a; metal = 0.6;
     }
+    if (az < edgeIn) {
+      vec4 wf = wayfind(p, px);
+      alb = mix(alb, wf.rgb * wf.rgb * 0.65, wf.a);     // deeper than in the hub, to stand out in sunlight
+      rough = mix(rough, 0.45, wf.a); metal *= 1.0 - wf.a;
+    }
     N = normalize(T * tn.x + vec3(0.0, 0.0, 1.0) * tn.y + Ng * tn.z);
     amb = 1.0;
     ao *= mix(0.45, 1.0, smoothstep(0.0, 1.6, uHW - az));                         // walls' corner
@@ -770,8 +827,7 @@ void main() {
         if (uSpokeN > 0.5) {
           float ks;
           float sH = spokeOff(angOf(p.xy), ks) * uHubR;               // arc from the nearest spoke, at the wall
-          float k0 = mod(ks, uSpokeN);
-          vec3 code = 0.55 + 0.4 * cos(TAU * (k0 / uSpokeN + vec3(0.0, 0.33, 0.67)));   // each spoke's colour
+          vec3 code = spokeCode(ks);                                    // each spoke's colour
           // garden strips halfway between the spokes, under grow lights, clear of the light strips
           float spH = TAU * uHubR / uSpokeN;
           float mid = abs(abs(sH) - 0.5 * spH);
@@ -806,8 +862,7 @@ void main() {
           if (inShaft(p, 0.35)) { alb = code * 0.8; rough = 0.4; metal = 0.3; N = Ng; }
           float v = abs(cz) - uShaftHalf - 0.35;
           if (abs(across) < 1.0 && v > 0.2 && v < 3.0) {
-            float chev = step(fract((v + abs(across) * 0.7) / 0.9), 0.35);
-            alb = mix(alb, code, chev * 0.9);
+            alb = mix(alb, code, chevrons(v - abs(across) * 0.7, px) * 0.9);
           }
         } else if (inShaft(p, 0.35)) { alb = vec3(0.6, 0.42, 0.08); rough = 0.4; metal = 0.5; N = Ng; }
       }
