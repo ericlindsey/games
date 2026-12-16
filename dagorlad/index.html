@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1c1a17">
+  <title>The Greening of Dagorlad</title>
+  <link rel="stylesheet" href="css/style.css?v=0.1.0">
+  <script type="importmap">{
+  "imports": {
+    "three": "./vendor/three.module.min.js",
+    "./src/main.js": "./src/main.js?v=0.1.0",
+    "./src/config.js": "./src/config.js?v=0.1.0",
+    "./src/land.js": "./src/land.js?v=0.1.0",
+    "./src/trees.js": "./src/trees.js?v=0.1.0",
+    "./src/ents.js": "./src/ents.js?v=0.1.0",
+    "./src/camera.js": "./src/camera.js?v=0.1.0",
+    "./src/ui.js": "./src/ui.js?v=0.1.0",
+    "./sim/model.js": "./sim/model.js?v=0.1.0"
+  }
+  }</script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="labels"></div>
+
+  <div id="hud">
+    <div id="top">
+      <div id="yearbox"><b id="year">Year 0</b><span id="weather"></span></div>
+      <div id="goals"></div>
+      <button id="lab-open" title="The WebAssembly lab">Lab</button>
+    </div>
+
+    <aside id="lab">
+      <header><span>WebAssembly lab</span><button id="lab-close" title="Hide">×</button></header>
+      <p class="hint">The same year of the forest, written twice: once in JavaScript, once in C compiled to WebAssembly (with and without SIMD). Switch while it runs.</p>
+      <div class="seg" id="engines">
+        <button data-k="js">JavaScript</button><button data-k="wasm">Wasm</button><button data-k="simd">Wasm SIMD</button>
+      </div>
+      <div id="speedo"><b id="ms">–</b><span> ms a year</span><i id="yps"></i></div>
+      <canvas id="spark" width="520" height="140"></canvas>
+      <div id="legend"><span class="k-js">JavaScript</span><span class="k-wasm">Wasm</span><span class="k-simd">Wasm SIMD</span></div>
+      <div id="hashline" title="A fingerprint of every byte of the world. Switch engines: it carries on the same.">World fingerprint <code id="hash">–</code></div>
+      <button id="race" class="wide">Race the engines from here</button>
+      <div id="raceout"></div>
+      <div class="row"><label for="size">Land</label>
+        <select id="size"><option value="256">1 km (65 thousand cells)</option><option value="512">2 km (262 thousand cells)</option><option value="1024">4 km (a million cells)</option></select>
+      </div>
+    </aside>
+
+    <div id="bottom">
+      <div class="group" id="time" title="Years a second">
+        <button data-yps="0" title="Pause (Space)">❚❚</button><button data-yps="1">1</button><button data-yps="4">4</button><button data-yps="16">16</button><button data-yps="64">64</button><button data-yps="Infinity" title="As fast as the engine can go">Max</button>
+      </div>
+      <div class="group" id="tools">
+        <button data-tool="look" title="Look (1)">Look</button><button data-tool="sow" title="Plant saplings (2)">Plant</button><button data-tool="cleanse" title="Break up the slag and bury the ash (3)">Break slag</button><button data-tool="channel" title="Dig a channel from wet ground (4)">Dig channel</button>
+      </div>
+      <div class="group" id="layers" title="What the land shows">
+        <button data-mode="0">Land</button><button data-mode="1">Poison</button><button data-mode="2">Water</button><button data-mode="3">Soil</button>
+      </div>
+      <label id="autolabel" title="The Ents decide where to plant and what slag to break"><input type="checkbox" id="auto"> Ents choose</label>
+      <div id="labour" title="Ent-days of work left: they come back each year"></div>
+      <div id="species"></div>
+    </div>
+
+    <div id="info"></div>
+    <div id="toast"></div>
+  </div>
+
+  <div id="start">
+    <div class="card">
+      <h1>The Greening of Dagorlad</h1>
+      <p>The Dark Tower has fallen. Treebeard has crossed the Great River with a few of his people to look in the east for the Entwives.
+        They have not found them, and perhaps never will. But north of the broken Gate lies Dagorlad, the battle plain: burned, poisoned, and bare since the war.</p>
+      <p>Ents are slow, but they are patient. Plant it, mend it, and in a few hundred years make it a forest.</p>
+      <p class="how"><b>Plant</b> where something will take (the map tints green where it can). Broom first on poor ground; oak only on good soil.
+        <b>Break slag</b> to draw the poison down. <b>Dig channels</b> from the marsh or the brook. Then let the years run.</p>
+      <div class="row">
+        <label for="start-size">Land</label>
+        <select id="start-size"><option value="256">1 km</option><option value="512" selected>2 km</option><option value="1024">4 km</option></select>
+        <label for="start-engine">Engine</label>
+        <select id="start-engine"><option value="simd">Wasm SIMD</option><option value="wasm">Wasm</option><option value="js">JavaScript</option></select>
+      </div>
+      <button id="begin" disabled>Loading…</button>
+      <p class="small">A testbed for WebAssembly: open the <b>Lab</b> to race the engines. <a href="../index.html">← All games</a></p>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

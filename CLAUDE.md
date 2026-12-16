@@ -12,6 +12,7 @@ top-level folder and is fully self-contained.
 /station/                ring-station simulator in Three.js (see its CLAUDE.md and PLAN.md)
 /drift/                  space-dogfight flight-model testbed in Three.js (see its CLAUDE.md and PLAN.md)
 /the-garden/             gardening game in Ithilien with procedural plants, in Three.js (see its CLAUDE.md and PLAN.md)
+/dagorlad/               forest-restoration game and WebAssembly testbed, in Three.js (see its CLAUDE.md and PLAN.md)
 ```
 
 ## Conventions for every game
@@ -22,6 +23,8 @@ top-level folder and is fully self-contained.
   any static file server and opening `index.html`. No bundler, no transpiler, no
   `npm install` needed to play. Third-party libraries are vendored into the game's
   `vendor/` folder at a pinned version (no CDN at runtime, so games work offline).
+  Code compiled to WebAssembly is committed like vendored code, with its source and
+  build script beside it, so playing still needs no toolchain (see `dagorlad/`).
 - **Each game folder has its own `CLAUDE.md`** (architecture, conventions, how to
   verify) and, while in active development, a `PLAN.md` (roadmap and open questions).
   Read both before changing a game. Keep them current: when a decision in PLAN.md is
